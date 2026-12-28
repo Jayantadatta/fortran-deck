@@ -15,6 +15,7 @@ import HIDDEN from './hidden.json';
 import { buildPrompt, callGemini } from './ai-prompt.js';
 import { renderGraph } from './graph.js';
 import { forgetUsage } from './usage.js';
+import { resolveInputs } from './files.js';
 
 const P = Object.fromEntries(content.problems.map(p => [p.id, p]));
 const Q = content.questions, X = content.explain;
@@ -121,7 +122,7 @@ export function mountBench(root, startId) {
   </div>`;
 
   let id = null, p = null, draft = null, last = null, verdict = null, outTab = 'print', infoTab = 'q', lang = store.get('lang', 'en'), hints = 1;
-  const ed = createEditor($('#b-ed'), { onChange: v => { draft.code = v; persist(); }, onRun: doRun, onCheck: doCheck, onSave: saveVersion });
+  const ed = createEditor($('#b-ed'), { onChange: v => { draft.code = v; persist(); }, onRun: doRun, onCheck: doCheck, onSave: saveVersion, onCopy: n => toast('Copied ' + n + (n === 1 ? ' line' : ' lines')) });
   let saveT = 0;
   const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set(draftKey(id), draft), 300); };
 
@@ -161,6 +162,7 @@ export function mountBench(root, startId) {
     $$('.out .tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.o === t));
     $$('.out .pane').forEach(x => { x.hidden = x.dataset.o !== t; });
     if (t === 'graph') renderDeck();
+    if (t === 'input') renderInputs();
   }
   $('.out .tabs').addEventListener('click', e => { const b = e.target.closest('[role=tab]'); if (b) { setOut(b.dataset.o); sound.click(); } });
   $('#b-max').onclick = () => {
@@ -188,7 +190,7 @@ export function mountBench(root, startId) {
     box.scrollTop = 0;
     if (infoTab === 'q') {
       box.innerHTML = `<div class="doc"><h2>${esc(q.t)}</h2><div class="topic">${esc(q.topic || '')}</div>${q.h}
-        <div class="files-need"><div>Reads ${p.inputs.map(f => `<span>${esc(f.name)}</span>`).join(', ') || 'no files'}</div><div>Writes ${p.expected.map(f => `<span>${esc(f.name)}</span>`).join(', ')}</div></div>
+        <div class="files-need"><div>Reads ${p.inputs.map(f => `<span>${esc(f.name)}</span>`).join(', ') || 'no files'}</div><div>Writes ${p.expected.map(f => `<span>${esc(f.name)}</span>`).join(', ')}</div><div class="muted">These are the sheet's names. Here any file name works; in the exam, use these.</div></div>
         <div class="reveal-sol"><button class="btn sm" data-act="solution">${icon('Eye', 14)}Load the sheet's solution</button></div></div>`;
     } else if (infoTab === 'logic') {
       const n = x ? Math.min(hints, x.logic.length) : 0;
@@ -255,10 +257,12 @@ export function mountBench(root, startId) {
   function renderInputs() {
     const box = $('.pane[data-o=input]');
     const names = Object.keys(draft.files);
+    const kb = readsKeyboard(ed.value), opened = p ? resolveInputs(ed.value, Object.fromEntries(p.inputs.map(f => [f.name, f.content]))).aliases : [];
     box.innerHTML = `<div class="files">
-      <div class="fbox"><header><b>Keyboard input</b><span class="grow"></span><span class="muted">what read(*,*) gets</span></header><label class="sr" for="b-stdin">Keyboard input</label><textarea id="b-stdin" spellcheck="false" placeholder="Type the numbers your program reads from the keyboard, one per line">${esc(draft.stdin || '')}</textarea></div>
+      ${p && p.inputs.length ? `<p class="in-note">${icon('Info', 14)}<span>The question's data file is already beside your program. Open it under <b>any name</b> you like, for example <code>open(10, file='${esc(opened[0] ? opened[0].name : 'data.txt')}')</code> or the sheet's own name, and it gets this data${opened.length ? ` (your code opens <b>${opened.map(a => esc(a.name)).join(', ')}</b>)` : ''}. Output files can have any name too.</span></p>` : ''}
+      ${kb || !p ? `<div class="fbox"><header><b>Typed input</b><span class="grow"></span><span class="muted">${kb ? 'your code reads from the keyboard' : 'only for read(*,*)'}</span></header><label class="sr" for="b-stdin">Typed input</label><textarea id="b-stdin" spellcheck="false" placeholder="What you would type in the black window when the program waits, one answer per line. Example:\n5\n1 2 3 4 5">${esc(draft.stdin || '')}</textarea></div>` : ''}
       ${names.map(n => `<div class="fbox"><header><b>${esc(n)}</b><span class="grow"></span>${p && p.inputs.find(f => f.name === n) ? `<button class="btn ghost sm" data-rf="${esc(n)}">${icon('RotateCcw', 14)}Reset</button>` : `<button class="btn ghost sm" data-df="${esc(n)}">${icon('Trash2', 14)}Remove</button>`}</header><label class="sr" for="f-${esc(n)}">${esc(n)}</label><textarea id="f-${esc(n)}" data-f="${esc(n)}" spellcheck="false">${esc(draft.files[n])}</textarea></div>`).join('')}
-      <div><button class="btn sm" data-af>${icon('Upload', 14)}Add an input file</button>${p ? '<p class="muted" style="font-size:13px;margin-top:10px">Run uses these files. Check always uses the sheet\'s own input files.</p>' : ''}</div></div>`;
+      <div><button class="btn sm" data-af>${icon('Upload', 14)}Add my own data file</button>${p ? '<p class="muted" style="font-size:13px;margin-top:10px">Run uses the files here (you may edit them). Check always uses the question\'s own data.</p>' : ''}</div></div>`;
   }
   $('.pane[data-o=input]').addEventListener('input', e => {
     if (e.target.id === 'b-stdin') draft.stdin = e.target.value;
@@ -270,7 +274,7 @@ export function mountBench(root, startId) {
     if (r) { draft.files[r.dataset.rf] = p.inputs.find(f => f.name === r.dataset.rf).content; persist(); renderInputs(); toast('Input file reset'); }
     if (d) { delete draft.files[d.dataset.df]; persist(); renderInputs(); }
     if (a) {
-      const n = await ask({ title: 'Add an input file', text: 'Use the exact name your program opens, for example data.txt.', input: 'data.txt', ok: 'Add' });
+      const n = await ask({ title: 'Add my own data file', text: 'Give it the same name your program opens, for example data.txt.', input: 'data.txt', ok: 'Add' });
       if (!n) return;
       if (!/^[\w.\-]{1,60}$/.test(n)) return toast('Use letters, digits, dots, dashes or underscores only');
       draft.files[n] = draft.files[n] || ''; persist(); renderInputs();
@@ -329,7 +333,7 @@ export function mountBench(root, startId) {
     if (t === 'check') return doCheck();
     if (t === 'ai') return aiReview(g);
     if (t === 'aikey') return aiKey();
-    if (t === 'input') { setOut('input'); const s = $('#b-stdin'); s && s.focus(); return; }
+    if (t === 'input') { renderInputs(); setOut('input'); const s = $('#b-stdin'); s && s.focus(); return; }
     infoTab = t; infoTabs(); sound.click();
     if (innerWidth <= 760) $('.mtabs [data-m=info]').click();
   });
@@ -395,17 +399,20 @@ export function mountBench(root, startId) {
     if (busy) return;
     sound.unlock();
     const check = kind === 'check';
-    if (!check && readsKeyboard(ed.value) && !String(draft.stdin || '').trim()) {
-      const v = await ask({ title: 'Your program reads from the keyboard', text: 'Type what you would type in the black window. Give each read(*,*) its own line; one read with several values can take them on one line, split by spaces or commas.', area: { placeholder: 'for example\n5\n1 2 3 4 5' }, ok: 'Run', cancel: 'Cancel' });
+    if (readsKeyboard(ed.value) && !String(draft.stdin || '').trim()) {
+      const v = await ask({ title: 'Your program reads from the keyboard', text: 'Type what you would type in the black window when it waits. One answer per line; several numbers read together can go on one line with spaces.', area: { placeholder: 'for example\n5\n1 2 3 4 5' }, ok: 'Run', cancel: 'Cancel' });
       if (v == null) return;
       draft.stdin = v + '\n'; persist(); renderInputs();
     }
     const sid = id, sp = p, code = ed.value, stdin = draft.stdin;
     setBusy(true, check ? '#b-check' : '#b-run');
-    const files = check ? Object.fromEntries(sp.inputs.map(f => [f.name, f.content])) : { ...draft.files };
+    // the question's data is given under whatever name the code opens (like files beside the program in Code::Blocks)
+    const { files, aliases } = resolveInputs(code, check ? Object.fromEntries(sp.inputs.map(f => [f.name, f.content])) : { ...draft.files });
+    const kbd = readsKeyboard(code) ? stdin : '';
     let res;
     try {
-      res = await run({ name: sp ? sp.source : 'main.f90', source: code, files, stdin: check ? '' : stdin, expected: sp ? sp.expected.map(e => e.name) : [] });
+      res = await run({ name: sp ? sp.source : 'main.f90', source: code, files, stdin: kbd, expected: sp ? sp.expected.map(e => e.name) : [] });
+      res.aliases = aliases;
     } catch (err) {
       if (dead) return;
       setBusy(false); sound.error(); toast(err.message);
@@ -451,13 +458,13 @@ export function mountBench(root, startId) {
     const issues = codeIssues(sid, code, sp, Q[sid]);
     if (issues.length) return { pass: false, level: 'rules', title: 'Right output, code not finished', summary: issues.join(' '), details: [], issues };
     const hid = HIDDEN[sid];
-    if (!hid || !readsFile(code, sp)) return v;
+    if (!hid || !readsFile(code)) return v;
     try {
-      const files = { ...Object.fromEntries(sp.inputs.map(f => [f.name, f.content])), ...hid.files };
-      const r2 = await run({ name: sp.source, source: code, files, stdin: '', expected: sp.expected.map(e => e.name) });
+      const { files } = resolveInputs(code, { ...Object.fromEntries(sp.inputs.map(f => [f.name, f.content])), ...hid.files });
+      const r2 = await run({ name: sp.source, source: code, files, stdin: readsKeyboard(code) ? draft.stdin : '', expected: sp.expected.map(e => e.name) });
       if (!r2.ok || r2.timedOut) return v;   // a network or service problem is not the student's fault
       if (r2.code !== 0) return { pass: false, level: 'hidden', title: 'Fails on other data', summary: 'Check also runs your code on a second, secret input file. There it stopped with a runtime error, so it only works for the sheet\'s data.', details: [] };
-      const h = hiddenOk(sp, res.outputs, r2.outputs, hid);
+      const h = hiddenOk(sp, res, r2, hid);
       if (!h.ok) return { pass: false, level: 'hidden', title: 'Fails on other data', summary: 'Check also runs your code on a second, secret input file. ' + h.why, details: [] };
       return { ...v, summary: v.summary + ' It also gave the right answers on a secret second input.' };
     } catch { return v; }

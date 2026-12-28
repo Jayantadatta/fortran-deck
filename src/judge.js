@@ -1,5 +1,6 @@
 // Output checker, the same rules as the AMTH 250 practice lab: exact, spacing, values, or another correct method.
 import './accept.js';
+import { matchOutputs } from './files.js';
 
 const NUM = /^[-+]?(\d+\.?\d*|\.\d+)([ed][-+]?\d+)?$/i;
 const numEq = (a, b) => Math.abs(a - b) <= 1e-6 + 2e-4 * Math.max(Math.abs(a), Math.abs(b));
@@ -9,17 +10,25 @@ export function tokEq(a, b) {
   if (x.length !== y.length) return false;
   return x.every((t, i) => (NUM.test(t) && NUM.test(y[i]) ? numEq(parseFloat(t.replace(/d/i, 'e')), parseFloat(y[i].replace(/d/i, 'e'))) : t.toLowerCase() === y[i].toLowerCase()));
 }
-const values = s => (s.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][-+]?\d+)?|\b[TF]\b/g) || []).map(t => (/^[TF]$/.test(t) ? t : parseFloat(t.replace(/d/i, 'e'))));
+// numbers in a text, skipping digits that are part of labels (x1, Pn-1, f(2) =); each keeps the precision it was printed with
+const values = s => (s.replace(/[A-Za-z_]\w*\s*\(\s*[-\d.,\s]+\)(?=\s*(=|:))/g, ' ')
+  .match(/(?<![\w.])[-+]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][-+]?\d+)?(?![A-Za-z_\d(])|\b[TF]\b/g) || []).map(t => {
+  if (/^[TF]$/.test(t)) return t;
+  const m = t.replace(/d/i, 'e'), [mant, ex] = m.toLowerCase().split('e'), dec = mant.includes('.') ? mant.split('.')[1].length : 0;
+  const v = parseFloat(m); return dec >= 2 ? Object.assign(new Number(v), { tol: 0.51 * 10 ** (-dec + (ex ? +ex : 0)) }) : v;
+});
+// a printed value equals the expected one within normal rounding, or within the precision the student printed
+const valEq = (want, got) => numEq(+want, +got) || (got && got.tol != null && Math.abs(+want - +got) <= got.tol);
 
 function cmpFile(mine, exp, manual) {
   const a = mine.replace(/\s+$/, '').split('\n').map(l => l.trimEnd()), e = exp.replace(/\s+$/, '').split('\n').map(l => l.trimEnd());
-  if (manual) return a.filter(l => l.trim()).length === e.filter(l => l.trim()).length && values(mine).length === values(exp).length ? 'manual' : 'fail';
+  if (manual) return values(mine).length >= values(exp).length ? 'manual' : 'fail';
   if (a.length === e.length && a.every((l, i) => l === e[i])) return 'exact';
   const af = a.filter(l => l.trim()), ef = e.filter(l => l.trim());
   if (af.length === ef.length && af.every((l, i) => tokEq(l, ef[i]))) return 'format';
   const pool = values(mine);
   for (const v of values(exp)) {
-    const i = pool.findIndex(w => (typeof v === 'string' || typeof w === 'string' ? v === w : numEq(v, w)));
+    const i = pool.findIndex(w => (typeof v === 'string' || typeof w === 'string' ? v === w : valEq(v, w)));
     if (i < 0) return 'fail';
     pool.splice(i, 1);
   }
@@ -46,24 +55,29 @@ export function evaluate(p, info, res) {
   info = info || {};
   if (!res.ok) return { pass: false, level: 'compile', title: 'Not built', summary: 'Fix the build errors first. They are marked in the editor.', details: [] };
   if (res.timedOut) return { pass: false, level: 'runtime', title: 'Time limit', summary: 'The program did not finish in 20 seconds. A loop never reaches its exit condition.', details: [] };
-  const outs = {}; for (const o of res.outputs) outs[o.name.toLowerCase()] = o;
-  const manual = !!(info.manual || info.random), details = []; let worst = 'exact', nameErr = false;
+  const manual = !!(info.manual || info.random), details = []; let worst = 'exact';
   const rank = { exact: 0, manual: 0, format: 1, values: 2, other: 2, fail: 3 };
+  const level = (mine, exp) => {
+    let lv = info.random ? checkSorted(mine, p) : cmpFile(mine, exp, manual);
+    const acc = globalThis.acceptOther ? globalThis.acceptOther(p.id, mine) : null;
+    if (lv === 'fail' && acc) lv = 'other'; else if (lv === 'values' && acc === false) lv = 'fail';
+    return lv;
+  };
+  // any file name works (and the screen, when no file was written): match each expected file to the closest output
+  const got = matchOutputs(p.expected, res.outputs, res.stdout, (mine, exp) => { const r = rank[level(mine, exp)]; return r === 3 ? Infinity : r; });
+  const notes = [];
   for (const e of p.expected) {
-    let o = outs[e.name.toLowerCase()], mineName = e.name;
-    if (!o && p.expected.length === 1 && res.outputs.length === 1) { o = res.outputs[0]; mineName = o.name; nameErr = true; }
-    if (!o) { details.push({ name: e.name, exp: e.content, mine: null }); worst = 'fail'; nameErr = nameErr || 'missing'; continue; }
-    let lv = info.random ? checkSorted(o.content, p) : cmpFile(o.content, e.content, manual);
-    const acc = globalThis.acceptOther ? globalThis.acceptOther(p.id, o.content) : null;
-    if (lv === 'fail' && acc) lv = 'other';
-    else if (lv === 'values' && acc === false) lv = 'fail';
-    details.push({ name: e.name, mineName, exp: e.content, mine: o.content, manual: manual || lv === 'other' });
+    const o = got[e.name];
+    if (!o) { details.push({ name: e.name, exp: e.content, mine: null }); worst = 'fail'; continue; }
+    const lv = level(o.content, e.content);
+    details.push({ name: e.name, mineName: o.name, exp: e.content, mine: o.content, manual: manual || lv === 'other' });
+    if (o.renamed) notes.push(o.screen ? `you printed ${e.name} on the screen` : `you named ${e.name} ${o.name}`);
     if (rank[lv] > rank[worst]) worst = lv;
   }
   const rt = res.code !== 0 ? ' The program also stopped with a runtime error.' : '';
-  if (nameErr === 'missing') return { pass: false, level: 'fail', title: 'Output file missing', details, summary: 'Expected ' + p.expected.map(e => e.name).join(', ') + '. Your program wrote: ' + (res.outputs.map(o => o.name).join(', ') || 'nothing') + '.' + rt };
+  if (details.some(d => d.mine == null)) return { pass: false, level: 'fail', title: 'Answer missing', details, summary: 'Could not find ' + details.filter(d => d.mine == null).map(d => d.name).join(', ') + ' in what your program wrote. It wrote: ' + (res.outputs.map(o => o.name).join(', ') || (res.stdout.trim() ? 'only the screen' : 'nothing')) + '.' + rt };
   if (worst === 'fail') return { pass: false, level: 'fail', title: 'Wrong output', details, summary: 'The marked lines differ from the expected result.' + rt };
-  if (nameErr) return { pass: false, level: 'name', title: 'Right values, wrong file name', details, summary: 'The sheet requires ' + p.expected[0].name + ' but you wrote ' + details[0].mineName + '.' };
+  const note = notes.length ? ' Fine here (' + notes.join('; ') + '). In the exam, use the file name the question gives.' : '';
   const S = {
     exact: 'Your output matches the expected output exactly.',
     format: 'Every value matches; only the spacing differs.',
@@ -71,5 +85,5 @@ export function evaluate(p, info, res) {
     other: 'Your answers are right. Your method or layout differs from the sample, and that is fine.',
     manual: info.random ? 'Your list is sorted correctly, and the comparisons, swaps and k-th smallest are right.' : 'All files exist with the right layout (random numbers are not compared).',
   };
-  return { pass: true, level: worst, title: 'Pass', details, summary: S[worst] };
+  return { pass: true, level: worst, title: 'Pass', details, summary: S[worst] + note };
 }

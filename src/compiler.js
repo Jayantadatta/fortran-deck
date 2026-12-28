@@ -1,6 +1,8 @@
 // Compiles and runs Fortran with real gfortran on Compiler Explorer (godbolt.org), free and without a server.
 // Input files are sent along; at program exit a small routine prints every output file back, even after STOP.
 
+import { fileNames } from './files.js';
+
 const COMPILERS = ['gfortran142', 'gfortran143', 'gfortran152', 'gfortran142'];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const safe = n => /^[\w.\-]{1,60}$/.test(n);
@@ -82,6 +84,7 @@ export async function run({ name = 'main.f90', source, files = {}, stdin = '', e
   const have = new Set(inputs.map(f => f.filename));
   const names = new Set(expected);
   for (const m of src.matchAll(/['"]([\w.\-]+\.\w{1,5})['"]/g)) names.add(m[1]);
+  for (const n of fileNames(src)) names.add(n);   // any name, with or without an extension
   const outNames = [...names].filter(n => safe(n)).slice(0, 200);
   const lines = src.split('\n').length;
   const t0 = performance.now();
@@ -141,7 +144,7 @@ export function hint(msg) {
     [/Rank mismatch|Incompatible ranks/i, 'Array shapes do not match on the two sides.'],
     [/Index .* (above|below) .* bound|out of bounds/i, 'An array index goes past the size you declared.'],
     [/End of file/i, 'The program tried to read more than the input has. Each read(*,*) starts on a new line, so give every read its own line of input (open the Input tab), or read several values in one statement: read(*,*) a, b, c.'],
-    [/Cannot open file|No such file/i, 'The input file is missing or its name differs from the one in open(...).'],
+    [/Cannot open file|No such file/i, 'The file in open(...) does not exist. Data files are given under whatever name you open; check the spelling, or add your own file in the Input tab.'],
     [/Unterminated character constant/i, 'A quote is not closed on this line.'],
     [/Symbol .* at \(1\) already has basic type/i, 'This name is declared twice.'],
     [/WinMain|ld returned/i, 'Nothing to link: the file is empty or has no program block.'],

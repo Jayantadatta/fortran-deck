@@ -114,7 +114,7 @@ for (const [id, from, to, what] of BUGS) {
   const hid = async (id, src) => { const p = P[id]; const base = Object.fromEntries(p.inputs.map(f => [f.name, f.content])); const ex = p.expected.map(e => e.name);
     const r1 = await run({ name: p.source, source: src, files: base, expected: ex }); await pause(400);
     const r2 = await run({ name: p.source, source: src, files: { ...base, ...H[id].files }, expected: ex }); await pause(400);
-    return R.hiddenOk(p, r1.outputs, r2.outputs, H[id]); };
+    return R.hiddenOk(p, r1, r2, H[id]); };
   for (const id of Object.keys(H)) { const h = await hid(id, P[id].solution); ok(id + ' sheet solution passes its hidden test', h.ok, h.why); }
   const lock = [['a3q4', 'read(10,*) xp', 'read(10,*) xp\n    xp = 1.25d0'], ['a5q4', 'read(10,*) a, b, n', 'read(10,*) a, b, n\n    a = 0d0; b = 2.4d0; n = 30']];
   for (const [id, from, to] of lock) { const h = await hid(id, P[id].solution.replace(from, to)); ok(id + ' code locked to the sheet data fails the hidden test', !h.ok, h.why || 'passed'); }

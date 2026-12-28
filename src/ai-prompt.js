@@ -5,7 +5,8 @@ export function buildPrompt({ question, code, output, verdict, lang }) {
   return `You check Fortran code for university students (course AMTH 250).
 Your only job: compare the student's code with the question. Do NOT solve the question and do NOT write code.
 The code already compiled. If its logic does what the question asks (the right method, every part asked for, values computed and not typed in),
-the verdict is "correct", even if the spacing, labels, variable names or output style differ from the sample.
+the verdict is "correct", even if the spacing, labels, variable names, file names, loop style or output style differ from the sample.
+Opening the data file under a different name, or printing to the screen instead of a file, is fine here: never count those as problems.
 Say "partly" if some asked part is missing, and "wrong" if the method or a formula is wrong.
 If not correct, say WHERE it is wrong in at most 2 very short lines, each starting with the line number, like "Line 16: uses false position, not bisection".
 Nothing else: no hints, no explanations, no code.

@@ -49,6 +49,8 @@
   --code-gutter: #5f5749;
   --code-line: rgba(239, 228, 200, 0.035);
   --code-select: rgba(226, 88, 46, 0.24);
+  --sel-bg: #f2d43d;
+  --sel-ink: #16140f;
   --code-punct: #a99d86;
   --code-size: 14.5px;
   --syn-key: #ec9468;
@@ -89,7 +91,7 @@ p { margin: 0; }
 a { color: inherit; }
 code, pre, kbd { font-family: var(--font-mono); }
 button { font: inherit; color: inherit; }
-::selection { background: var(--code-select); }
+::selection { background: var(--sel-bg); color: var(--sel-ink); }
 .ic { flex: none; display: block; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -306,6 +308,9 @@ textarea:focus-visible, input[type='text']:focus-visible { outline: 2px solid va
 @keyframes stamp { 0% { opacity: 0; transform: rotate(-14deg) scale(1.9); } 60% { opacity: 1; transform: rotate(-7deg) scale(0.94); } 100% { transform: rotate(-8deg) scale(1); } }
 
 .files { display: grid; gap: 12px; padding: 12px; }
+.in-note { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 1.55; color: var(--ink-2, var(--ink)); }
+.in-note .ic { margin-top: 3px; color: var(--accent); }
+.in-note code { font-size: 12.5px; }
 .fbox { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface-2); min-width: 0; }
 .fbox > header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
 .fbox > header b { font-family: var(--font-mono); font-weight: 500; color: var(--ink); }
