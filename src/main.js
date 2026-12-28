@@ -26,9 +26,9 @@ function home() {
     <a class="mark" href="#/">${MARK}Fortran Deck</a>
     <nav class="nav-links" aria-label="Main">
       <a href="#questions" class="hide-s">Questions</a>
-      <a href="#/play" class="hide-s">Playground</a>
+      <a href="#inside" class="hide-s">What's inside</a><a href="#/play" class="hide-s">Playground</a>
       <button class="btn ghost icon" id="h-sound" aria-label="Sound" aria-pressed="${sound.on}">${icon(sound.on ? 'Volume2' : 'VolumeX')}</button>
-      <a class="btn primary" href="#/q/${firstOpen}">Open the workbench</a>
+      <a class="btn primary" href="#/q/${firstOpen}">Practice questions</a>
     </nav>
   </div></header>
   <main id="main">
@@ -38,12 +38,41 @@ function home() {
         <p class="lede">Free AMTH 250 practice: write, run with gfortran, check every assignment answer.</p>
         <div class="acts">
           <a class="btn primary lg" href="#/q/${firstOpen}">${icon('Play', 18)}${started ? 'Continue with ' + label(firstOpen) : 'Start with question 1.1'}</a>
-          <a class="btn lg" href="#/play">${icon('FlaskConical', 18)}Open the playground</a>
+          <a class="btn lg" href="#/play">${icon('FlaskConical', 18)}Free playground</a>
         </div>
         <p class="meta">No sign-up. Works on phones too. Your work stays in this browser.</p>
         ${started ? `<div class="progress" aria-label="Your progress"><span class="bar-t"><i style="width:${Math.round(passed / total * 100)}%"></i></span><span>${passed} of ${total} passed</span></div>` : ''}
       </div>
       <div class="deck-stage" id="deck" role="img" aria-label="A deck of punch cards holding the first lines of the solution to question 7.1. Each hole spells one character."></div>
+    </div></section>
+
+    <section class="sec" id="inside" aria-labelledby="in-h"><div class="wrap">
+      <div class="sec-head"><h2 id="in-h">Two rooms, one goal</h2><p>The workbench is for the assignments. The playground is for trying anything. Both run real gfortran.</p></div>
+      <div class="rooms">
+        <a class="room" href="#/q/${firstOpen}">
+          <div class="room-top">${icon('ClipboardCheck', 20)}<h3>Workbench</h3><span class="tag">practice the exam</span></div>
+          <ul>
+            <li>${icon('BookOpen', 16)}All ${total} assignment questions, with the sheet's text</li>
+            <li>${icon('Check', 16)}Check marks your answer and accepts other correct methods</li>
+            <li>${icon('Image', 16)}A picture and a YouTube video for each method</li>
+            <li>${icon('Lightbulb', 16)}Hints one at a time, then line-by-line help</li>
+            <li>${icon('Languages', 16)}Explanations in English and Bangla</li>
+          </ul>
+          <span class="go">Open the workbench ${icon('ArrowRight', 16)}</span>
+        </a>
+        <a class="room" href="#/play">
+          <div class="room-top">${icon('FlaskConical', 20)}<h3>Playground</h3><span class="tag">play and explore</span></div>
+          <ul>
+            <li>${icon('Play', 16)}Nine programs ready to run: a fractal, dice, pi, primes</li>
+            <li>${icon('Pencil', 16)}Change any line and see what happens</li>
+            <li>${icon('Keyboard', 16)}Type keyboard input when your program asks</li>
+            <li>${icon('Share2', 16)}Share your program with a link</li>
+            <li>${icon('FileText', 16)}A Fortran cheat sheet beside the code</li>
+          </ul>
+          <span class="go">Open the playground ${icon('ArrowRight', 16)}</span>
+        </a>
+      </div>
+      <p class="also">${icon('Save', 16)}In both: every run is saved, your work stays in this browser, and a key bar helps you type on a phone.</p>
     </div></section>
 
     <section class="sec" aria-labelledby="run-h"><div class="wrap">
@@ -63,6 +92,34 @@ function home() {
         return `<article class="as"><div class="as-top"><h3>Assignment ${g.a}</h3><span class="count">${done ? done + ' of ' : ''}${g.list.length}${done ? ' passed' : ' questions'}</span></div><p class="topic">${esc(topics)}</p>
         <ul>${g.list.map(x => { const s = prog[x.id]; return `<li><a href="#/q/${x.id}"><span class="qn">${label(x.id)}</span><span class="tt">${esc(Q[x.id] ? Q[x.id].t : x.source)}</span>${s ? `<span class="st ${s.pass ? '' : 'tried'}" title="${s.pass ? 'Passed' : 'Tried'}">${icon(s.pass ? 'Check' : 'CircleDashed', 16)}</span>` : ''}</a></li>`; }).join('')}</ul></article>`;
       }).join('')}</div>
+    </div></section>
+
+    <section class="sec" id="today" aria-labelledby="t-h"><div class="wrap">
+      <div class="sec-head"><h2 id="t-h">Why learn a language from 1957?</h2><p>Fortran was the first popular high-level language. It still runs much of the world's heavy number crunching.</p></div>
+      ${(() => { const TL = [['1957', 'FORTRAN', 'IBM 704, punch cards'], ['1977', 'FORTRAN 77', 'the classic'], ['1990', 'Fortran 90', 'arrays, modules'], ['2003', 'Fortran 2003', 'objects, C links'], ['2008', 'Fortran 2008', 'coarrays: parallel'], ['2023', 'Fortran 2023', 'still growing']];
+        return `<ol class="tl-list" aria-label="Fortran timeline">${TL.map(([y, n, d]) => `<li><span class="yr">${y}</span><b>${n}</b><span>${d}</span></li>`).join('')}</ol>`; })()}
+      <figure class="timeline" aria-hidden="true">
+        <svg viewBox="0 0 1000 160" role="img" aria-label="Timeline: FORTRAN on the IBM 704 in 1957, FORTRAN 77, Fortran 90 with array syntax, Fortran 2003 with objects, Fortran 2008 coarrays, Fortran 2023.">
+          <line x1="30" y1="70" x2="970" y2="70" class="tl"/>
+          ${[[80, '1957', 'FORTRAN', 'IBM 704, punch cards'], [230, '1977', 'FORTRAN 77', 'the classic'], [400, '1990', 'Fortran 90', 'arrays, modules'], [570, '2003', 'Fortran 2003', 'objects, C links'], [740, '2008', 'Fortran 2008', 'coarrays: parallel'], [915, '2023', 'Fortran 2023', 'still growing']].map(([x, y, n, d], i) =>
+            `<circle cx="${x}" cy="70" r="${i === 0 ? 9 : 6}" class="${i === 0 ? 'dot0' : 'dot'}"/><text x="${x}" y="40" class="yr">${y}</text><text x="${x}" y="104" class="nm">${n}</text><text x="${x}" y="130" class="ds">${d}</text>`).join('')}
+        </svg>
+      </figure>
+      <div class="then-now">
+        <figure><div class="tn-vis" id="card57"></div><figcaption><b>Then:</b> one line of code was one punched card, fed to the machine in a deck.</figcaption></figure>
+        <figure><div class="tn-vis"><pre class="mini">real :: a(3,3), b(3,3), c(3,3)
+call random_number(a)
+b = transpose(a)
+c = matmul(a, b)      ! whole matrices
+print *, sum(c), maxval(c)</pre></div><figcaption><b>Now:</b> one line multiplies whole matrices, the same maths you write in AMTH 250.</figcaption></figure>
+      </div>
+      <div class="uses">
+        <article class="use">${icon('CloudSun', 22)}<h3>Weather and climate</h3><p>Forecast models such as ECMWF's IFS and WRF are written mostly in Fortran.</p></article>
+        <article class="use">${icon('Cpu', 22)}<h3>Supercomputers</h3><p>Fortran codes fill the world's biggest machines, for physics, chemistry and engineering.</p></article>
+        <article class="use">${icon('Atom', 22)}<h3>Hidden in Python</h3><p>NumPy and SciPy call LAPACK and other libraries first written in Fortran.</p></article>
+        <article class="use">${icon('Gauge', 22)}<h3>Built for speed</h3><p>Whole-array maths, decades of tested code, and compilers tuned for numbers.</p></article>
+      </div>
+      <p class="also">${icon('History', 16)}In 2024 Fortran came back into the TIOBE index top 10. What you learn in AMTH 250 is used by working scientists today.</p>
     </div></section>
 
     <section class="sec" aria-labelledby="k-h"><div class="wrap">
@@ -88,6 +145,7 @@ function home() {
   const cv = cardCanvas(codeLines(sample)[3] || 'program', 900);
   cv.setAttribute('aria-hidden', 'true');
   $('#card-vis').appendChild(cv);
+  const c57 = cardCanvas("      PRINT 10, X", 900); c57.setAttribute('aria-hidden', 'true'); $('#card57').appendChild(c57);
 
   $('#h-sound').onclick = () => { sound.set(!sound.on); const b = $('#h-sound'); b.setAttribute('aria-pressed', sound.on); b.innerHTML = icon(sound.on ? 'Volume2' : 'VolumeX'); };
 

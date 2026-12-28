@@ -7,6 +7,7 @@ Free Fortran practice for AMTH 250 that works on your phone. Write a program, ru
 - **Run real Fortran:** gfortran 14 on Compiler Explorer, with keyboard input, input files, and every file your program writes.
 - **Check your answer:** compares your output with the sheet and accepts other correct methods. Wrong lines are marked.
 - **Learn each question:** the question, a picture of the idea, a YouTube video on the method, hints one at a time, and a line-by-line explanation in English and Bangla.
+- **Playground:** nine ready programs (a fractal, dice, pi, primes) to run and change, and a link to share your own.
 - **Made for phones:** a key bar for Fortran symbols, and Run asks for keyboard input when the program needs it.
 - **Keep your tries:** every Check is saved, you can save your own versions, and you can download a backup. No sign-up; work stays in your browser.
 

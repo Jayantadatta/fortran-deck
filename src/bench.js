@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import * as store from './store.js';
 import { esc, $, $$, toast, ask, when, reduced } from './ui.js';
 import { learnHtml } from './learn.js';
+import { EXAMPLES, shareUrl, readShared } from './examples.js';
 
 const P = Object.fromEntries(content.problems.map(p => [p.id, p]));
 const Q = content.questions, X = content.explain;
@@ -69,6 +70,7 @@ export function mountBench(root, startId) {
         <div class="menu-list" id="b-menu" role="menu">
           <button role="menuitem" data-act="save">${icon('Save')}Save a version</button>
           <button role="menuitem" data-act="reset">${icon('RotateCcw')}Start over from the template</button>
+          <button role="menuitem" data-act="share" class="p-only">${icon('Share2')}Copy a share link</button>
           <button role="menuitem" data-act="solution" class="q-only">${icon('Eye')}Load the sheet's solution</button>
           <hr>
           <button role="menuitem" data-act="backup">${icon('FileDown')}Download backup of all my work</button>
@@ -169,7 +171,7 @@ export function mountBench(root, startId) {
 
   /* ---------- right panel ---------- */
   function infoTabs() {
-    const t = p ? [['q', 'Question'], ['logic', 'Logic'], ['ex', 'Explain'], ['saves', 'Saves']] : [['guide', 'Guide'], ['saves', 'Saves']];
+    const t = p ? [['q', 'Question'], ['logic', 'Logic'], ['ex', 'Explain'], ['saves', 'Saves']] : [['guide', 'Examples'], ['sheet', 'Cheat sheet'], ['saves', 'Saves']];
     if (!t.some(x => x[0] === infoTab)) infoTab = t[0][0];
     $('#b-itabs').innerHTML = t.map(([k, n]) => `<button role="tab" data-i="${k}" aria-selected="${k === infoTab}">${n}${k === 'saves' ? ` <span class="n">${store.saves(id).length || ''}</span>` : ''}</button>`).join('');
     renderInfo();
@@ -194,7 +196,11 @@ export function mountBench(root, startId) {
         ${basics ? `<h3 style="font-size:15px;margin:4px 0 10px">${lang === 'bn' ? 'আগে basics' : 'Basics first'}</h3><ul>${basics.map(s => `<li>${s}</li>`).join('')}</ul><h3 style="font-size:15px;margin:18px 0 10px">${lang === 'bn' ? 'Code-এর ব্যাখ্যা' : 'The code'}</h3>` : ''}
         <ol class="steps">${(lang === 'bn' ? x.bn : x.en).map(s => `<li><div>${s}</div></li>`).join('')}</ol></div>` : '<p class="empty">No explanation for this question yet.</p>';
     } else if (infoTab === 'guide') {
-      box.innerHTML = `<div class="doc"><h2>Playground</h2><p class="topic">Any Fortran program. Type keyboard input in the Input tab; add input files there too.</p>${content.cheatsheet}</div>`;
+      box.innerHTML = `<div class="doc"><h2>Playground</h2><p class="topic">Your free space: no question, no checking. Pick a program, press Run, then change it and see what happens.</p>
+        <div class="share-row"><button class="btn sm" data-act="share">${icon('Share2', 14)}Copy a share link</button><span>Send your program to a friend. The link opens it here.</span></div>
+        <ul class="exs">${EXAMPLES.map(x => `<li><button class="ex" data-ex="${x.id}"><b>${esc(x.t)}</b><span>${esc(x.say)}</span><small>${icon('Play', 13)}Load and run</small></button></li>`).join('')}</ul></div>`;
+    } else if (infoTab === 'sheet') {
+      box.innerHTML = `<div class="doc"><h2>Cheat sheet</h2>${content.cheatsheet}</div>`;
     } else renderSaves();
   }
   $('#b-info').addEventListener('click', async e => {
@@ -203,7 +209,9 @@ export function mountBench(root, startId) {
     const h = e.target.closest('[data-hint]');
     if (h) { hints = h.dataset.hint === 'all' ? 99 : hints + 1; renderInfo(); sound.click(); return; }
     const a = e.target.closest('[data-act]');
-    if (a && a.dataset.act === 'solution') return menuAct('solution');
+    if (a && (a.dataset.act === 'solution' || a.dataset.act === 'share')) return menuAct(a.dataset.act);
+    const ex = e.target.closest('[data-ex]');
+    if (ex) return loadExample(ex.dataset.ex);
     const s = e.target.closest('[data-sv]');
     if (s) saveAction(s.dataset.sv, s.dataset.id);
   });
@@ -293,7 +301,7 @@ export function mountBench(root, startId) {
   function coach() {
     const k = s => `<kbd class="kb">${s}</kbd>`;
     return `<ol class="coach">${p ? `<li><b>Read the <button class="lnk" data-go="q">question</button>.</b> Stuck? See the picture, the video and one <button class="lnk" data-go="logic">hint</button> at a time.</li>
-      <li><b>Write your code</b> where it says <code>! your code here</code>.</li>` : `<li><b>Change the sample program</b>, or write your own.</li>
+      <li><b>Write your code</b> where it says <code>! your code here</code>.</li>` : `<li><b>Pick a fun <button class="lnk" data-go="guide">example</button></b> (fractal, dice, primes), or write your own.</li>
       <li><b>Keyboard input</b> goes in the <button class="lnk" data-go="input">Input tab</button>. If it is empty, Run asks you for it.</li>`}
       <li><button class="btn sm primary" data-go="run">${icon('Play', 14)}Run</button> ${k('F9')} to see what it prints.</li>
       ${p ? `<li><button class="btn sm" data-go="check">${icon('ClipboardCheck', 14)}Check</button> ${k('F8')} to compare with the sheet. Every check is saved.</li>` : ''}</ol>`;
@@ -431,8 +439,23 @@ export function mountBench(root, startId) {
   document.addEventListener('click', e => { if (!e.target.closest('.menu')) closeMenu(); });
   menu.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); more.focus(); } });
   menu.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { closeMenu(); menuAct(b.dataset.act); } });
+  async function loadExample(xid) {
+    const x = EXAMPLES.find(e => e.id === xid); if (!x) return;
+    if (ed.value.trim() && ed.value !== PLAY && !EXAMPLES.some(e => e.code === ed.value)) store.addSave(id, { label: 'Before loading ' + x.t, code: ed.value, stdin: draft.stdin, auto: true });
+    ed.value = x.code; draft.code = x.code; draft.stdin = x.stdin; persist(); renderInputs(); infoTabs(); sound.whoosh();
+    if (innerWidth <= 760) $('.mtabs [data-m=code]')?.click();
+    toast(x.try);
+    exec('run');
+  }
   async function menuAct(a) {
     if (a === 'save') return saveVersion();
+    if (a === 'share') {
+      const url = shareUrl(ed.value, draft.stdin);
+      if (url.length > 8000) return toast('This program is too long for a link. Download a backup instead.');
+      try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'My Fortran program', url }); else { await navigator.clipboard.writeText(url); toast('Link copied. Paste it to a friend.'); } }
+      catch (err) { if (err && err.name !== 'AbortError') ask({ title: 'Share link', text: 'Copy this link:', input: url, ok: 'Close', cancel: null }); }
+      return;
+    }
     if (a === 'reset') {
       if (!await ask({ title: 'Start over?', text: 'Your current code is saved in Saves first, so nothing is lost.', ok: 'Start over' })) return;
       store.addSave(id, { label: 'Before starting over', code: ed.value, stdin: draft.stdin, auto: true });
@@ -479,7 +502,15 @@ export function mountBench(root, startId) {
     document.title = (p ? label(id) + ' ' + Q[id].t : 'Playground') + ': Fortran Deck';
     $('#b-check').hidden = !p;
     $$('.q-only', menu).forEach(b => { b.hidden = !p; });
-    $('.mtabs [data-m=info]').textContent = p ? 'Question' : 'Guide';
+    $$('.p-only', menu).forEach(b => { b.hidden = !!p; });
+    $('.mtabs [data-m=info]').textContent = p ? 'Question' : 'Examples';
+    const shared = !p && readShared(location.hash);
+    if (shared) {
+      if (ed.value.trim() && ed.value !== shared.code) store.addSave(id, { label: 'Before opening a shared link', code: ed.value, stdin: draft.stdin, auto: true });
+      draft = { code: shared.code, stdin: shared.stdin, files: {} }; ed.load(draft.code); persist();
+      history.replaceState(null, '', '#/play');
+      setTimeout(() => toast('Opened a shared program. Press Run.'), 300);
+    }
     renderList(); infoTabs(); renderInputs(); printPaper(null); renderFiles(null); renderBuild(null);
     if (outTab === 'deck') renderDeck();
     const cur = $('#b-list [aria-current]'); cur && cur.scrollIntoView({ block: 'nearest' });

@@ -1,7 +1,7 @@
 // Lucide line icons as inline SVG strings: one size, one stroke.
-import { Play, ClipboardCheck, Save, Volume2, VolumeX, RotateCcw, FileDown, FileUp, ChevronDown, ChevronRight, Check, CircleDashed, Pencil, Trash2, Eye, Upload, PanelLeft, Keyboard, FlaskConical, FileText, Copy, Maximize2, Minimize2, ZoomIn, ZoomOut, Lightbulb, ArrowRight } from 'lucide';
+import { Play, ClipboardCheck, Save, Volume2, VolumeX, RotateCcw, FileDown, FileUp, ChevronDown, ChevronRight, Check, CircleDashed, Pencil, Trash2, Eye, Upload, PanelLeft, Keyboard, FlaskConical, FileText, Copy, Maximize2, Minimize2, ZoomIn, ZoomOut, Lightbulb, ArrowRight, Share2, Cpu, CloudSun, Rocket, Atom, Gauge, BookOpen, Image, Languages, History } from 'lucide';
 
-const SET = { Play, ClipboardCheck, Save, Volume2, VolumeX, RotateCcw, FileDown, FileUp, ChevronDown, ChevronRight, Check, CircleDashed, Pencil, Trash2, Eye, Upload, PanelLeft, Keyboard, FlaskConical, FileText, Copy, Maximize2, Minimize2, ZoomIn, ZoomOut, Lightbulb, ArrowRight };
+const SET = { Play, ClipboardCheck, Save, Volume2, VolumeX, RotateCcw, FileDown, FileUp, ChevronDown, ChevronRight, Check, CircleDashed, Pencil, Trash2, Eye, Upload, PanelLeft, Keyboard, FlaskConical, FileText, Copy, Maximize2, Minimize2, ZoomIn, ZoomOut, Lightbulb, ArrowRight, Share2, Cpu, CloudSun, Rocket, Atom, Gauge, BookOpen, Image, Languages, History };
 const attr = o => Object.entries(o).map(([k, v]) => `${k}="${v}"`).join(' ');
 export function icon(name, size = 16) {
   const node = SET[name];
