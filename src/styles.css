@@ -563,3 +563,11 @@ dialog textarea:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .confetti i { position: absolute; top: 72%; width: 8px; height: 12px; border-radius: 2px; opacity: 0; animation: conf 1.6s var(--d) cubic-bezier(.2,.7,.3,1) forwards; }
 @keyframes conf { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--r)); } }
 @media (prefers-reduced-motion: reduce) { .g-draw { animation: none; stroke-dashoffset: 0; } .confetti { display: none; } }
+
+/* creator credit in the footer */
+.foot a.by { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink-2); flex-basis: auto; }
+.foot a.by img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line-2); }
+.foot a.by span { display: grid; gap: 2px; line-height: 1.3; }
+.foot a.by b { font-weight: 500; color: var(--ink); }
+.foot a.by small { font-size: 13px; color: var(--ink-3); }
+.foot a.by:hover b { text-decoration: underline; text-underline-offset: 3px; }

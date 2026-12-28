@@ -30,4 +30,6 @@ npm run build
 
 Questions, solutions and explanations come from [fortran_ass](https://github.com/Jayantadatta/fortran_ass). After changing them there, run `npm run sync` (expects `../Assignments/fortran_ass`, or set `SRC`).
 
-Made by [Jayanta Datta](https://github.com/Jayantadatta).
+<img src="public/jayanta.jpg" width="40" height="40" align="left" alt="">
+
+Made by [Jayanta Datta](https://github.com/Jayantadatta), Applied Mathematics, University of Dhaka.
