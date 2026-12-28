@@ -98,6 +98,28 @@ for (const [id, from, to, what] of BUGS) {
   await pause(500);
 }
 
+// deeper checks: right output but the code does not answer the question
+{
+  const R = await import('../src/rules.js');
+  const H = JSON.parse(readFileSync(new URL('../src/hidden.json', import.meta.url), 'utf8'));
+  // every sheet solution passes the code rules
+  const bad = content.problems.filter(p => R.codeIssues(p.id, p.solution, p, content.questions[p.id]).length);
+  ok('all sheet solutions pass the code rules', !bad.length, bad.map(p => p.id).join(' '));
+  // typed answers: print the expected file as text
+  const p1 = P.a2q1, typed = `program a2q1\n  open(20, file='out2q1.txt')\n${p1.expected[0].content.trim().split('\n').map(l => `  write(20,'(a)') '${l.replace(/'/g, "''")}'`).join('\n')}\n  do i = 1, 1\n  end do\n  p = (a + b)/2\nend program a2q1`;
+  ok('a2q1 typed answers are refused', R.codeIssues('a2q1', typed, p1, content.questions.a2q1).some(m => /typed/.test(m)));
+  const g = P.a1q6.solution.replace(/recursive\s+/gi, '');
+  ok('a1q6 without recursion is refused', R.codeIssues('a1q6', g, P.a1q6, content.questions.a1q6).some(m => /recurs/.test(m)));
+  // hidden tests: the sheet solution passes, a data-locked copy fails
+  const hid = async (id, src) => { const p = P[id]; const base = Object.fromEntries(p.inputs.map(f => [f.name, f.content])); const ex = p.expected.map(e => e.name);
+    const r1 = await run({ name: p.source, source: src, files: base, expected: ex }); await pause(400);
+    const r2 = await run({ name: p.source, source: src, files: { ...base, ...H[id].files }, expected: ex }); await pause(400);
+    return R.hiddenOk(p, r1.outputs, r2.outputs, H[id]); };
+  for (const id of Object.keys(H)) { const h = await hid(id, P[id].solution); ok(id + ' sheet solution passes its hidden test', h.ok, h.why); }
+  const lock = [['a3q4', 'read(10,*) xp', 'read(10,*) xp\n    xp = 1.25d0'], ['a5q4', 'read(10,*) a, b, n', 'read(10,*) a, b, n\n    a = 0d0; b = 2.4d0; n = 30']];
+  for (const [id, from, to] of lock) { const h = await hid(id, P[id].solution.replace(from, to)); ok(id + ' code locked to the sheet data fails the hidden test', !h.ok, h.why || 'passed'); }
+}
+
 // 4. endless loop, many runs at once
 if (!quick) {
   const r = await run({ source: `program l\n  integer :: i\n  i = 0\n  do\n    i = i + 1\n  end do\nend program l` });

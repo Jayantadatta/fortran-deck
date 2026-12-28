@@ -532,3 +532,10 @@ dialog textarea:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .tl-list b { font-weight: 500; color: var(--ink); }
 .tl-list span:last-child { color: var(--ink-3); font-size: 14px; }
 @media (max-width: 760px) { .tl-list { display: block; } .timeline { display: none; } }
+.verdict.rules, .verdict.hidden { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.verdict.rules h3, .verdict.hidden h3 { color: var(--bad); }
+.v-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ai-box { margin: 12px 0; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface-2); border: 1px solid var(--line); font-size: 14.5px; line-height: 1.5; color: var(--ink-2); }
+.ai-box h3 { display: flex; gap: 8px; align-items: center; font-size: 15px; color: var(--ink); margin-bottom: 8px; }
+.ai-box ul { margin: 0 0 8px; padding-left: 20px; display: grid; gap: 4px; }
+.ai-box .muted { color: var(--ink-3); font-size: 13px; margin-top: 6px; }

@@ -10,6 +10,9 @@ import * as store from './store.js';
 import { esc, $, $$, toast, ask, when, reduced } from './ui.js';
 import { learnHtml } from './learn.js';
 import { EXAMPLES, shareUrl, readShared } from './examples.js';
+import { codeIssues, readsFile, hiddenOk } from './rules.js';
+import HIDDEN from './hidden.json';
+import { buildPrompt, callGemini } from './ai-prompt.js';
 
 const P = Object.fromEntries(content.problems.map(p => [p.id, p]));
 const Q = content.questions, X = content.explain;
@@ -314,13 +317,16 @@ export function mountBench(root, startId) {
     const nx = v.pass && nextOpen();
     const act = v.pass ? (nx ? `<a class="btn sm primary" href="#/q/${nx}">Next: ${label(nx)}${icon('ArrowRight', 14)}</a>` : '<span class="muted">Every question passed.</span>')
       : `<button class="btn sm" data-go="logic">${icon('Lightbulb', 14)}Get a hint</button>`;
-    return `<div class="verdict ${v.pass ? 'pass' : v.level}" role="status"><div><h3>${esc(v.title)}</h3><p>${esc(v.summary)}</p><div class="v-act">${act}</div></div>${v.pass ? '<span class="stamp go">Accepted</span>' : ''}</div>`;
+    const ai = `<button class="btn sm ghost" data-go="ai">${icon('Sparkles', 14)}Ask AI to review</button>`;
+    return `<div class="verdict ${v.pass ? 'pass' : v.level}" role="status"><div><h3>${esc(v.title)}</h3><p>${esc(v.summary)}</p><div class="v-act">${act}${ai}</div></div>${v.pass ? '<span class="stamp go">Accepted</span>' : ''}</div>`;
   }
   $('#b-mid').addEventListener('click', e => {
     const g = e.target.closest('[data-go]'); if (!g) return;
     const t = g.dataset.go;
     if (t === 'run') return doRun();
     if (t === 'check') return doCheck();
+    if (t === 'ai') return aiReview(g);
+    if (t === 'aikey') return aiKey();
     if (t === 'input') { setOut('input'); const s = $('#b-stdin'); s && s.focus(); return; }
     infoTab = t; infoTabs(); sound.click();
     if (innerWidth <= 760) $('.mtabs [data-m=info]').click();
@@ -409,9 +415,11 @@ export function mountBench(root, startId) {
       return;
     }
     if (dead) return;
-    setBusy(false);
     res.errors.forEach(e => { e.hint = hint(e.msg); });
-    const v = check ? evaluate(sp, Q[sid], res) : null;
+    let v = check ? evaluate(sp, Q[sid], res) : null;
+    if (check && v.pass) v = await deeper(sid, sp, code, res, v);
+    if (dead) return;
+    setBusy(false);
     if (check) {
       store.mark(sid, v.pass);
       store.addSave(sid, { label: 'Check: ' + v.title, code, stdin, verdict: { pass: v.pass, title: v.title }, auto: true });
@@ -425,6 +433,49 @@ export function mountBench(root, startId) {
     else if (check) { verdict.pass ? sound.pass() : sound.fail(); setOut(verdict.pass || !verdict.details.length ? 'print' : 'files'); }
     else { if (res.code !== 0) sound.fail(); setOut('print'); }
     if (innerWidth <= 760) $('.mtabs [data-m=code]').click();
+  }
+  // the output matched: now make sure the code itself answers the question
+  async function deeper(sid, sp, code, res, v) {
+    const issues = codeIssues(sid, code, sp, Q[sid]);
+    if (issues.length) return { pass: false, level: 'rules', title: 'Right output, code not finished', summary: issues.join(' '), details: [], issues };
+    const hid = HIDDEN[sid];
+    if (!hid || !readsFile(code, sp)) return v;
+    try {
+      const files = { ...Object.fromEntries(sp.inputs.map(f => [f.name, f.content])), ...hid.files };
+      const r2 = await run({ name: sp.source, source: code, files, stdin: '', expected: sp.expected.map(e => e.name) });
+      if (!r2.ok || r2.timedOut) return v;   // a network or service problem is not the student's fault
+      if (r2.code !== 0) return { pass: false, level: 'hidden', title: 'Fails on other data', summary: 'Check also runs your code on a second, secret input file. There it stopped with a runtime error, so it only works for the sheet\'s data.', details: [] };
+      const h = hiddenOk(sp, res.outputs, r2.outputs, hid);
+      if (!h.ok) return { pass: false, level: 'hidden', title: 'Fails on other data', summary: 'Check also runs your code on a second, secret input file. ' + h.why, details: [] };
+      return { ...v, summary: v.summary + ' It also gave the right answers on a secret second input.' };
+    } catch { return v; }
+  }
+  /* ---------- free AI review (advice only; Check decides pass or fail) ---------- */
+  async function aiReview(btn) {
+    if (!p || !last) return;
+    const plain = h => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&\w+;/g, ' ');
+    const output = [last.stdout ? 'Screen:\n' + last.stdout : '', ...(last.outputs || []).map(o => o.name + ':\n' + o.content)].join('\n\n');
+    const body = { question: Q[id].t + '\n' + plain(Q[id].h), code: ed.value, output, verdict: verdict ? verdict.title + '. ' + verdict.summary : '', lang };
+    const box = document.createElement('div'); box.className = 'ai-box'; box.innerHTML = '<p class="muted">Asking the AI tutor. This takes a few seconds.</p>';
+    $('.ai-box')?.remove(); btn.closest('.verdict').after(box); btn.disabled = true;
+    let r;
+    try {
+      const own = store.get('aikey', '');
+      r = own ? await callGemini(own, buildPrompt(body)) : await fetch('/api/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
+    } catch { r = { ok: false, error: 'error' }; }
+    btn.disabled = false;
+    if (!r.ok) {
+      const why = { nokey: 'The AI tutor is not switched on for this site yet.', quota: 'The free AI has used up its requests for today. It resets tomorrow.', busy: 'You asked many times this hour. Try again later.', badkey: 'Your AI key was not accepted.' }[r.error] || 'The AI tutor could not be reached.';
+      box.innerHTML = `<p>${esc(why)} You can use your own free Google AI key: it costs nothing and has its own daily limit.</p><div class="v-act"><button class="btn sm" data-go="aikey">${icon('Sparkles', 14)}Add my free key</button></div>`;
+      return;
+    }
+    const v = r.review || {}, word = { correct: 'Looks correct', partly: 'Partly right', wrong: 'Something is wrong' }[v.verdict] || 'AI review';
+    box.innerHTML = `<h3>${icon('Sparkles', 16)}${esc(word)}</h3>${(v.problems || []).length ? `<ul>${v.problems.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${v.hint ? `<p><b>Next step:</b> ${esc(v.hint)}</p>` : ''}<p class="muted">AI advice can be wrong. Check decides pass or fail.</p>`;
+  }
+  async function aiKey() {
+    const k = await ask({ title: 'Your free AI key', text: 'Open aistudio.google.com/apikey, sign in with Google, press Create API key, and paste it here. It is free and stays only in this browser. Leave it empty to remove it.', input: store.get('aikey', ''), ok: 'Save', allowEmpty: true });
+    if (k == null) return;
+    store.set('aikey', k.trim()); toast(k.trim() ? 'Key saved. Press Ask AI to review again.' : 'Key removed');
   }
   function doRun() { exec('run'); }
   function doCheck() { if (p) exec('check'); else toast('The playground has no answer to check. Use Run.'); }
