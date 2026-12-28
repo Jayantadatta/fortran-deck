@@ -470,7 +470,7 @@ export function mountBench(root, startId) {
       return;
     }
     const v = r.review || {}, word = { correct: 'Looks correct', partly: 'Partly right', wrong: 'Something is wrong' }[v.verdict] || 'AI review';
-    box.innerHTML = `<h3>${icon('Sparkles', 16)}${esc(word)}</h3>${(v.problems || []).length ? `<ul>${v.problems.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${v.hint ? `<p><b>Next step:</b> ${esc(v.hint)}</p>` : ''}<p class="muted">AI advice can be wrong. Check decides pass or fail.</p>`;
+    box.innerHTML = `<h3>${icon('Sparkles', 16)}${esc(word)}</h3>${(v.problems || []).slice(0, 2).map(x => `<p>${esc(x)}</p>`).join('')}`;
   }
   async function aiKey() {
     const k = await ask({ title: 'Your free AI key', text: 'Open aistudio.google.com/apikey, sign in with Google, press Create API key, and paste it here. It is free and stays only in this browser. Leave it empty to remove it.', input: store.get('aikey', ''), ok: 'Save', allowEmpty: true });
