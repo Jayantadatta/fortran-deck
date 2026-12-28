@@ -43,8 +43,13 @@ export function day(now = new Date()) {
 
 async function usage() {
   const d = day(), out = await redis([['GET', 'ai:n:' + d.key], ['GET', 'ai:full:' + d.key], ['GET', 'ai:limit']]);
-  const limit = +process.env.AI_DAILY_LIMIT || (out && +out[2]) || null;
-  return { ok: true, counted: !!out, used: out ? +(out[0] || 0) : null, limit, full: !!(out && out[1]), resetAt: new Date(d.reset).toISOString() };
+  // the limit: AI_DAILY_LIMIT, else the count when Google last said "used up", else 500
+  // (the smaller published free figure for Flash-Lite). Models we fall back to add more,
+  // so if the count passes the estimate while reviews still work, the estimate grows.
+  const used = out ? +(out[0] || 0) : null, full = !!(out && out[1]);
+  let limit = +process.env.AI_DAILY_LIMIT || (out && +out[2]) || 500;
+  if (used != null && !full && used >= limit) limit = used + Math.ceil(limit * 0.1);
+  return { ok: true, counted: !!out, used, limit, full, resetAt: new Date(d.reset).toISOString() };
 }
 
 export default async function handler(req, res) {

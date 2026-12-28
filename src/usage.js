@@ -25,7 +25,7 @@ export function usageText(u) {
   if (!u) return 'Could not read today\u2019s AI allowance.';
   const reset = `Resets in ${until(u.resetAt)}, at ${clock(u.resetAt)} your time.`;
   if (u.full) return `Used up for today. ${reset}`;
-  if (u.counted && u.limit) return `${Math.max(0, u.limit - u.used)} of ${u.limit} reviews left today. ${reset}`;
+  if (u.counted && u.limit) return `About ${Math.max(0, u.limit - u.used)} of ${u.limit} reviews left today. ${reset}`;
   if (u.counted) return `${u.used} reviews used today. ${reset}`;
   return reset;
 }
