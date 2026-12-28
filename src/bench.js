@@ -14,6 +14,7 @@ import { codeIssues, readsFile, hiddenOk } from './rules.js';
 import HIDDEN from './hidden.json';
 import { buildPrompt, callGemini } from './ai-prompt.js';
 import { renderGraph } from './graph.js';
+import { forgetUsage } from './usage.js';
 
 const P = Object.fromEntries(content.problems.map(p => [p.id, p]));
 const Q = content.questions, X = content.explain;
@@ -472,6 +473,7 @@ export function mountBench(root, startId) {
     let r;
     try {
       const own = store.get('aikey', '');
+      if (!own) forgetUsage();
       r = own ? await callGemini(own, buildPrompt(body)) : await fetch('/api/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
     } catch { r = { ok: false, error: 'error' }; }
     btn.disabled = false;

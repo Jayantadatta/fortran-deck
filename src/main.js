@@ -4,9 +4,10 @@ import content from './content.json';
 import { mountBench, groups, MARK, Q, P, label, AUTHOR, AUTHOR_URL } from './bench.js';
 import { cardCanvas } from './cards.js';
 import { icon } from './icons.js';
+import { getUsage, gaugeSvg, usageText, left } from './usage.js';
 import { sound } from './sound.js';
 import * as store from './store.js';
-import { esc, $, reduced } from './ui.js';
+import { esc, $, reduced, ask, toast } from './ui.js';
 
 const app = document.getElementById('app');
 const REPO = 'https://github.com/Jayantadatta/fortran-deck';
@@ -65,7 +66,7 @@ function home() {
     <a class="mark" href="#/">${MARK}Fortran Deck</a>
     <nav class="nav-links" aria-label="Main">
       <a href="#questions" class="hide-s">Questions</a>
-      <a href="#inside" class="hide-s">What's inside</a><a href="#/play" class="hide-s">Playground</a><a href="#limits" class="btn ghost icon" aria-label="Limits" title="Limits">${icon('Gauge')}</a>
+      <a href="#inside" class="hide-s">What's inside</a><a href="#/play" class="hide-s">Playground</a><a href="#limits" class="btn ghost icon gauge" id="h-limits" aria-label="Limits" title="Limits">${gaugeSvg(null)}</a>
       <button class="btn ghost icon" id="h-sound" aria-label="Sound" aria-pressed="${sound.on}">${icon(sound.on ? 'Volume2' : 'VolumeX')}</button>
       <a class="btn primary" href="#/q/${firstOpen}"><span class="hide-s">Practice questions</span><span class="show-s">Practice</span></a>
     </nav>
@@ -177,7 +178,16 @@ print *, sum(c), maxval(c)</pre></div><figcaption><b>Now:</b> one line multiplie
     <section class="sec" id="limits" aria-labelledby="l-h"><div class="wrap">
       <div class="sec-head"><h2 id="l-h">Limits</h2><p>Everything here is free, so a few things are shared or kept small.</p></div>
       <ul class="limits">
-        <li>${icon('Sparkles', 18)}<div><b>AI review</b><p>A daily allowance shared by everyone, which resets at 2 pm Bangladesh time, and 20 reviews an hour per person. Add your own free key to keep going. Run and Check never need it.</p></div></li>
+        <li>${icon('Sparkles', 18)}<div><b>AI review</b><p>A daily allowance shared by everyone, which resets at 2 pm Bangladesh time, and 20 reviews an hour per person. Add your own free key to keep going. Run and Check never need it.</p><p class="live" id="ai-left" aria-live="polite">Checking today’s allowance…</p>
+          <details class="ownkey"><summary>Use your own free key</summary>
+            <ol>
+              <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with Google.</li>
+              <li>Press Create API key and copy it.</li>
+              <li>Press the button below and paste it.</li>
+            </ol>
+            <p>It is free, stays only in this browser, and your reviews then use your own daily allowance instead of the shared one.</p>
+            <button class="btn sm" id="l-key" type="button">${icon('Sparkles', 14)}<span>${store.get('aikey', '') ? 'Change my key' : 'Add my free key'}</span></button>
+          </details></div></li>
         <li>${icon('Cpu', 18)}<div><b>Compiler</b><p>Runs on Compiler Explorer, a free public service. If it says busy, wait a few seconds and try again. A run stops after about 20 seconds.</p></div></li>
         <li>${icon('Save', 18)}<div><b>Your work</b><p>Kept only in this browser. Clearing browser data deletes it, so download a backup from the workbench menu.</p></div></li>
         <li>${icon('ClipboardCheck', 18)}<div><b>Check</b><p>Compares your output and the parts of your code with the question. AI advice can be wrong; Check decides pass or fail.</p></div></li>
@@ -203,6 +213,17 @@ print *, sum(c), maxval(c)</pre></div><figcaption><b>Now:</b> one line multiplie
   const host = $('#deck'), lines = codeLines(sample);
   const gl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
   typeCode($('.hero-code'));
+  $('#l-key').onclick = async () => {
+    const k = await ask({ title: 'Your free AI key', text: 'Paste the key from aistudio.google.com/apikey. Leave it empty to remove it.', input: store.get('aikey', ''), ok: 'Save', allowEmpty: true });
+    if (k == null) return;
+    store.set('aikey', k.trim()); toast(k.trim() ? 'Key saved. Ask AI to review now uses your own allowance.' : 'Key removed');
+    $('#l-key span').textContent = k.trim() ? 'Change my key' : 'Add my free key';
+  };
+  getUsage().then(u => {
+    const g = $('#h-limits'), t = $('#ai-left'), f = left(u);
+    if (g) { g.innerHTML = gaugeSvg(u); g.setAttribute('aria-label', 'Limits. AI review: ' + usageText(u)); g.title = usageText(u); }
+    if (t) { t.textContent = usageText(u); t.dataset.level = f == null ? '' : f > 0.4 ? 'ok' : f > 0.15 ? 'low' : 'out'; }
+  });
   if (gl) import('./deck3d.js').then(m => { if (document.body.contains(host)) deck = m.mountDeck(host, lines, { reduced: reduced() }); }).catch(() => flat());
   else flat();
   function flat() { host.innerHTML = '<div class="static"></div>'; host.firstChild.appendChild(cardCanvas(lines[0], 1180)); }

@@ -1,7 +1,43 @@
 // Free AI review on Vercel: uses the site owner's free Gemini key (env GEMINI_API_KEY).
+// GET  /api/review  -> how many shared reviews are used today, the daily limit and when it resets
+// POST /api/review  -> one review
+// The day counter lives in a free Upstash Redis store (env KV_REST_API_URL / KV_REST_API_TOKEN,
+// added from Vercel > Storage). Without it reviews still work; only the count is unknown.
+// Google does not report what is left, so the site counts its own reviews. The limit is
+// AI_DAILY_LIMIT if set, else the count at which Google last said "quota used up".
 import { buildPrompt, callGemini } from '../src/ai-prompt.js';
+
 const hits = new Map();   // light limit per visitor: 20 reviews per hour (per running instance)
+const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const R_TOK = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+
+async function redis(cmds) {
+  if (!R_URL || !R_TOK) return null;
+  try {
+    const r = await fetch(R_URL.replace(/\/$/, '') + '/pipeline', { method: 'POST', headers: { authorization: 'Bearer ' + R_TOK, 'content-type': 'application/json' }, body: JSON.stringify(cmds) });
+    return r.ok ? (await r.json()).map(x => x.result) : null;
+  } catch { return null; }
+}
+
+// Gemini's free quota resets at midnight Pacific time
+export function day(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map(x => [x.type, x.value]));
+  const key = `${p.year}-${p.month}-${p.day}`;
+  let reset = Date.UTC(+p.year, +p.month - 1, +p.day + 1, 8);   // midnight PST
+  const h = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', hourCycle: 'h23' }).format(new Date(reset));
+  if (h === 1) reset -= 3600e3;                                     // daylight time: midnight is an hour earlier
+  return { key, reset };
+}
+
+async function usage() {
+  const d = day(), out = await redis([['GET', 'ai:n:' + d.key], ['GET', 'ai:full:' + d.key], ['GET', 'ai:limit']]);
+  const limit = +process.env.AI_DAILY_LIMIT || (out && +out[2]) || null;
+  return { ok: true, counted: !!out, used: out ? +(out[0] || 0) : null, limit, full: !!(out && out[1]), resetAt: new Date(d.reset).toISOString() };
+}
+
 export default async function handler(req, res) {
+  res.setHeader('cache-control', 'no-store');
+  if (req.method === 'GET') return res.status(200).json(await usage());
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'method' });
   const key = process.env.GEMINI_API_KEY;
   if (!key) return res.status(200).json({ ok: false, error: 'nokey' });
@@ -10,6 +46,13 @@ export default async function handler(req, res) {
   if (list.length >= 20) return res.status(200).json({ ok: false, error: 'busy' });
   list.push(now); hits.set(ip, list);
   const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-  try { res.status(200).json(await callGemini(key, buildPrompt(b))); }
-  catch { res.status(200).json({ ok: false, error: 'error' }); }
+  const d = day(), ttl = 2 * 86400;
+  let out;
+  try { out = await callGemini(key, buildPrompt(b)); } catch { out = { ok: false, error: 'error' }; }
+  if (out.ok) await redis([['INCR', 'ai:n:' + d.key], ['EXPIRE', 'ai:n:' + d.key, ttl]]);
+  else if (out.error === 'quota') {
+    const n = await redis([['GET', 'ai:n:' + d.key]]);
+    await redis([['SET', 'ai:full:' + d.key, '1', 'EX', ttl], ...(n && +n[0] > 0 ? [['SET', 'ai:limit', String(+n[0])]] : [])]);
+  }
+  res.status(200).json(out);
 }
