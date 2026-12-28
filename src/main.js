@@ -138,7 +138,7 @@ print *, sum(c), maxval(c)</pre></div><figcaption><b>Now:</b> one line multiplie
     <a class="mark" href="#/">${MARK}Fortran Deck</a>
     <a class="by" href="${AUTHOR_URL}"><img src="/jayanta.jpg" alt="" width="44" height="44" loading="lazy"><span><span>Made by <b>${AUTHOR}</b></span><small>Applied Mathematics, University of Dhaka</small></span></a>
     <nav aria-label="Links"><a href="${REPO}">Source on GitHub</a><a href="${LAB}">Code::Blocks style lab</a><a href="https://godbolt.org">Compiler Explorer</a></nav>
-    <p>Programs compile and run on Compiler Explorer (godbolt.org) with gfortran 14.2. A run stops after about 20 seconds. Saves, progress and drafts stay in this browser; download a backup from the workbench menu to move them.</p>
+    <p>Programs compile and run on Compiler Explorer (godbolt.org) with gfortran 14.2. A run stops after about 20 seconds. Saves, progress and drafts stay in this browser; download a backup from the workbench menu to move them. Ask AI to review sends the question and your code to Google Gemini.</p>
   </div></footer>`;
 
   // the 2D card for the Read panel
