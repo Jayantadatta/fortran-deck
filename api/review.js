@@ -1,8 +1,8 @@
 // Free AI review on Vercel: uses the site owner's free Gemini key (env GEMINI_API_KEY).
 // GET  /api/review  -> how many shared reviews are used today, the daily limit and when it resets
 // POST /api/review  -> one review
-// The day counter lives in a free Upstash Redis store (env KV_REST_API_URL / KV_REST_API_TOKEN,
-// added from Vercel > Storage). Without it reviews still work; only the count is unknown.
+// The day counter lives in a free Redis store added from Vercel > Storage (REDIS_URL, or the
+// Upstash REST pair *_REST_API_URL / *_REST_API_TOKEN). Without it reviews still work; only the count is unknown.
 // Google does not report what is left, so the site counts its own reviews. The limit is
 // AI_DAILY_LIMIT if set, else the count at which Google last said "quota used up".
 import { buildPrompt, callGemini } from '../src/ai-prompt.js';
@@ -13,12 +13,22 @@ const urlName = Object.keys(process.env).find(k => /REST_API_URL$|REDIS_REST_URL
 const R_URL = urlName && process.env[urlName];
 const R_TOK = urlName && process.env[urlName.replace(/URL$/, 'TOKEN')];
 
+let tcp = null;   // a client for a plain REDIS_URL, kept between calls on a warm instance
 async function redis(cmds) {
-  if (!R_URL || !R_TOK) return null;
   try {
-    const r = await fetch(R_URL.replace(/\/$/, '') + '/pipeline', { method: 'POST', headers: { authorization: 'Bearer ' + R_TOK, 'content-type': 'application/json' }, body: JSON.stringify(cmds) });
-    return r.ok ? (await r.json()).map(x => x.result) : null;
-  } catch { return null; }
+    if (R_URL && R_TOK) {
+      const r = await fetch(R_URL.replace(/\/$/, '') + '/pipeline', { method: 'POST', headers: { authorization: 'Bearer ' + R_TOK, 'content-type': 'application/json' }, body: JSON.stringify(cmds) });
+      return r.ok ? (await r.json()).map(x => x.result) : null;
+    }
+    if (!process.env.REDIS_URL) return null;
+    if (!tcp) {
+      const { createClient } = await import('redis');
+      tcp = createClient({ url: process.env.REDIS_URL, socket: { connectTimeout: 4000, reconnectStrategy: false } });
+      tcp.on('error', () => {});
+      await tcp.connect();
+    }
+    return await Promise.all(cmds.map(c => tcp.sendCommand(c.map(String))));
+  } catch { tcp = null; return null; }
 }
 
 // Gemini's free quota resets at midnight Pacific time
