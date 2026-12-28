@@ -1,45 +1,46 @@
 // A picture of the idea and one checked YouTube video for each question.
-// Videos were checked to exist (title and channel below) on 2026-12-29.
+// The most viewed matching video in YouTube search for each topic (views as of 2026-12-29).
 
 const V = {
-  basics: ['s9KxEdq-LG4', 'Fortran Basics Part 1', 'CLEX CMS'],
-  array: ['n_zn0UqmLF8', 'Learn Fortran arrays (1D)', 'Any Learn Nepal'],
-  sub: ['u1ODtjxNdnA', 'Fortran subroutines', 'Cyprien Rusu'],
-  perfect: ['T0xKHwQH-4I', 'Perfect Numbers and Mersenne Primes', 'Numberphile'],
-  mobius: ['XKjQcPNWMo0', 'Introduction to the Möbius function', 'Math For Life'],
-  gcd: ['q6yBk-EI5Qc', "Euclid's algorithm for GCD", 'CS Simplified'],
-  bisect: ['03jHxAXY21I', 'The bisection method explained with an example', 'Prime Math'],
-  falsepos: ['pg1I8AG59Ik', 'False position method (regula falsi)', 'Oscar Veliz'],
-  fixed: ['3RZnNqwXT1w', 'The fixed point iteration method, step by step', "Zach's Math Zone"],
-  newton: ['ML-wQKRhP3s', 'The Newton-Raphson method', 'ExamSolutions'],
-  fwdbwd: ['uAYwr7pGKsw', "Newton's forward and backward difference formulas", 'Bill Kinney'],
-  divdiff: ['qZtlZZxeB8k', "Newton's divided difference interpolation", 'Dr. Brajesh Kumar Jha'],
-  lagrange: ['-k64Y2gGEdg', 'From linear interpolation to Lagrange polynomials', 'Mathone'],
-  logic: ['rAxXcX_w5fE', 'Implications and biconditionals', 'SawFin Mathematics'],
-  hanoi: ['rf6uf3jNjbo', 'Towers of Hanoi: a complete recursive visualization', 'Reducible'],
-  mersenne: ['PLL0mo5rHhk', '31 and Mersenne primes', 'Numberphile'],
-  recur: ['W_4CEKBm2v4', 'Solving second-order linear recurrences', 'SawFin Mathematics'],
-  binom: ['iOQjV0FB9nY', 'How to use the binomial theorem', 'NancyPi'],
-  diff: ['M2pObU0YRSw', 'Numerical differentiation: three point formulas', 'Bill Kinney'],
-  richardson: ['mOjywTnrSbA', "Richardson's extrapolation for derivatives", 'numericalmethodsguy'],
-  integ: ['aY6Y66cc4rE', "Trapezoidal rule and Simpson's rule", 'The Organic Chemistry Tutor'],
-  romberg: ['K1A0LMW55pY', 'Romberg integration explained', 'Computation Exploration'],
-  sort: ['Et4yJFMAlR0', 'Bubble sort, step by step', 'Profound Academy'],
-  tsp: ['SIGukyznLLw', 'Brute force: the cheapest Hamilton circuit', 'Mathispower4u'],
-  floyd: ['4NQ3HnhyNfQ', 'Floyd-Warshall all pairs shortest paths', 'WilliamFiset'],
-  base: ['2nplXlp2jYU', 'Converting decimal to base n', 'Steven Fairgrieve'],
-  gauss: ['YeaHueT9JeI', 'An introduction to Gaussian elimination', 'Steven Metcalfe'],
-  pivot: ['euIXYdyjlqo', 'Gaussian elimination with partial pivoting', 'numericalmethodsguy'],
-  jacobi: ['VH0TZlkZPRo', 'Jacobi iteration method', 'EMPossible'],
-  seidel: ['vN7fDiNxjss', 'Gauss-Seidel method', 'EMPossible'],
-  lu: ['m3EojSAgIao', 'Solving a system with LU decomposition', 'Mathispower4u'],
-  sor: ['zmVFrSTuzY4', 'Successive over-relaxation (SOR)', 'calculus family'],
+  basics: ["__2UgFNYgf8", "Fortran Tutorial", "Derek Banas", "378K"],
+  array: ["dvMnZEt8maE", "Fortran arrays (Dimension)", "Cyprien Rusu", "36K"],
+  sub: ["u1ODtjxNdnA", "Fortran subroutines", "Cyprien Rusu", "45K"],
+  perfect: ["Zrv1EDIqHkY", "The oldest unsolved problem in math (perfect numbers)", "Veritasium", "22M"],
+  mobius: ["fGbJrY75LU8", "What is the Möbius function?", "All Angles", "35K"],
+  gcd: ["JUzYl1TYMcU", "GCD by the Euclidean algorithm", "Learn Math Tutorials", "1.2M"],
+  bisect: ["3j0c_FhOt5U", "Bisection method", "Dr. Gajendra Purohit", "2.8M"],
+  secant: ["Eud16189QRA", "Secant method, formula and examples", "Dr. Gajendra Purohit", "862K"],
+  falsepos: ["FliKUWUVrEI", "Regula falsi (false position) method", "Dr. Gajendra Purohit", "1.8M"],
+  fixed: ["yahnkyvVF20", "Fixed point iteration method", "Dr. Gajendra Purohit", "1.2M"],
+  newton: ["7eHuQXMCOvA", "Newton-Raphson method", "Dr. Gajendra Purohit", "2.4M"],
+  fwdbwd: ["Aw6LvaPtESE", "Newton's forward and backward interpolation", "Dr. Gajendra Purohit", "2.7M"],
+  divdiff: ["OVfTwFbevwE", "Newton's divided difference", "Dr. Gajendra Purohit", "382K"],
+  lagrange: ["zdyUwzOm1zw", "Lagrange interpolation", "Dr. Gajendra Purohit", "1.7M"],
+  logic: ["wRMC-ttjhwM", "Truth table tutorial", "Best Friends Farm", "2.8M"],
+  hanoi: ["q6RicK1FCUs", "Tower of Hanoi made easy", "Abdul Bari", "1.0M"],
+  mersenne: ["PLL0mo5rHhk", "31 and Mersenne primes", "Numberphile", "1.6M"],
+  recur: ["1sZxmHICwUU", "Recurrence relations and their solution", "Dr. Gajendra Purohit", "1.5M"],
+  binom: ["s19dWIHficY", "Binomial theorem and Pascal's triangle", "The Organic Chemistry Tutor", "3.6M"],
+  diff: ["FVx3rpahvzk", "Numerical differentiation", "Dr. Gajendra Purohit", "396K"],
+  richardson: ["3S6CpBMcy_Y", "Richardson's extrapolation: example", "numericalmethodsguy", "205K"],
+  integ: ["iviiGB5vxLA", "Trapezoidal and Simpson's rules", "Dr. Gajendra Purohit", "2.5M"],
+  romberg: ["_BgF_b1MFSU", "Romberg integration", "Shree Ram Khaitu", "148K"],
+  sort: ["Jdtq5uKz-w4", "Bubble sort algorithm", "mycodeschool", "1.9M"],
+  tsp: ["dQr4wZCiJJ4", "Hamiltonian cycle", "Abdul Bari", "1.5M"],
+  floyd: ["oNI0rf2P9gE", "All pairs shortest path (Floyd-Warshall)", "Abdul Bari", "3.8M"],
+  base: ["M6c6Xw5mt90", "Convert decimal to any base", "Gate Smashers", "1.8M"],
+  gauss: ["eDb6iugi6Uk", "Gaussian elimination and row echelon form", "The Organic Chemistry Tutor", "4.3M"],
+  pivot: ["3aO2eG9lGk4", "Gaussian elimination with partial pivoting", "AF Math & Engineering", "226K"],
+  jacobi: ["jPv5pP1kOco", "Jacobi iterative method", "Dr. Gajendra Purohit", "1.0M"],
+  seidel: ["gxy6VI1hEfs", "Gauss-Seidel method", "Dr. Gajendra Purohit", "1.3M"],
+  lu: ["dwu2A3-lTGU", "LU decomposition method", "Dr. Gajendra Purohit", "1.2M"],
+  sor: ["im7umLZIeEE", "Successive over-relaxation (SOR)", "MKS Tutorials", "268K"],
 };
 
 // [diagram, video]
 const MAP = {
   a1q1: ['matrix', 'array'], a1q2: ['chars', 'basics'], a1q3: ['format', 'basics'], a1q4: ['divisors', 'perfect'], a1q5: ['factor', 'mobius'], a1q6: ['stack', 'gcd'],
-  a2q1: ['bisect', 'bisect'], a2q2: ['secant', 'falsepos'], a2q3: ['secant', 'falsepos'], a2q4: ['cobweb', 'fixed'], a2q5: ['tangent', 'newton'],
+  a2q1: ['bisect', 'bisect'], a2q2: ['secant', 'secant'], a2q3: ['secant', 'falsepos'], a2q4: ['cobweb', 'fixed'], a2q5: ['tangent', 'newton'],
   a3q1: ['interp', 'fwdbwd'], a3q2: ['interp', 'fwdbwd'], a3q3: ['interp', 'divdiff'], a3q4: ['interp', 'lagrange'],
   a4q1: ['truth', 'logic'], a4q2: ['truth', 'logic'], a4q3: ['truth', 'logic'], a4q4: ['truth', 'logic'], a4q5: ['hanoi', 'hanoi'], a4q6: ['factor', 'mersenne'], a4q7: ['hanoi', 'mersenne'],
   a4q8: ['growth', 'recur'], a4q9: ['pyramid', 'recur'], a4q10: ['growth', 'recur'], a4q11: ['pascal', 'binom'],
@@ -137,6 +138,6 @@ export function learnHtml(id) {
   const m = MAP[id]; if (!m) return '';
   const d = D[m[0]], v = V[m[1]];
   const fig = d ? `<figure class="learn-fig">${svg(d[1], esc(d[0]))}<figcaption>${esc(d[0])}</figcaption></figure>` : '';
-  const vid = v ? `<a class="learn-vid" href="https://www.youtube.com/watch?v=${v[0]}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${v[0]}/mqdefault.jpg" alt="" loading="lazy" width="160" height="90"><span><b>${esc(v[1])}</b><small>${esc(v[2])} on YouTube</small></span></a>` : '';
+  const vid = v ? `<a class="learn-vid" href="https://www.youtube.com/watch?v=${v[0]}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${v[0]}/mqdefault.jpg" alt="" loading="lazy" width="160" height="90"><span><b>${esc(v[1])}</b><small>${esc(v[2])} on YouTube, ${v[3]} views</small></span></a>` : '';
   return `<div class="learn">${fig}${vid}</div>`;
 }
