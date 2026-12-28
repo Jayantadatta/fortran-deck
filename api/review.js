@@ -8,8 +8,10 @@
 import { buildPrompt, callGemini } from '../src/ai-prompt.js';
 
 const hits = new Map();   // light limit per visitor: 20 reviews per hour (per running instance)
-const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const R_TOK = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+// Vercel names the variables after the prefix chosen when the store is connected (KV_, STORAGE_, ...)
+const urlName = Object.keys(process.env).find(k => /REST_API_URL$|REDIS_REST_URL$/.test(k));
+const R_URL = urlName && process.env[urlName];
+const R_TOK = urlName && process.env[urlName.replace(/URL$/, 'TOKEN')];
 
 async function redis(cmds) {
   if (!R_URL || !R_TOK) return null;
