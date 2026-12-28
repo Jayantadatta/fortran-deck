@@ -2,13 +2,13 @@
 export const MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 export function buildPrompt({ question, code, output, verdict, lang }) {
   const cut = (s, n) => String(s || '').slice(0, n);
-  return `You are a patient Fortran tutor for first-year university students (course AMTH 250).
-Decide whether the student's program fully and correctly answers the question.
-Look for: wrong formula or method, a method different from the one the question names, missing parts the question asks for,
-answers typed in instead of computed, code that only works for the given data, and output that is wrong or incomplete.
-Do NOT write the full corrected program. Point to line numbers and give short hints.
-Reply in ${lang === 'bn' ? 'simple Banglish (Bangla in English letters)' : 'simple English'} as JSON only:
-{"verdict":"correct" | "partly" | "wrong","problems":["..."],"hint":"one next step"}
+  return `You check Fortran code for university students (course AMTH 250).
+Your only job: compare the student's code with the question. Do NOT solve the question and do NOT write code.
+The code already compiled. If its logic does what the question asks (the right method, every part asked for, values computed and not typed in),
+the verdict is "correct", even if the spacing, labels, variable names or output style differ from the sample.
+Say "partly" if some asked part is missing, and "wrong" if the method or a formula is wrong. Name line numbers.
+Reply in ${lang === 'bn' ? 'simple Banglish (Bangla in English letters)' : 'simple English'} as JSON only, short:
+{"verdict":"correct" | "partly" | "wrong","problems":["at most 3 short points; empty if correct"],"hint":"one next step, or empty if correct"}
 
 QUESTION:
 ${cut(question, 4000)}
@@ -26,7 +26,7 @@ export async function callGemini(key, prompt) {
   for (const m of MODELS) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 800 } }),
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 400 } }),
     });
     if (r.ok) {
       const j = await r.json();
