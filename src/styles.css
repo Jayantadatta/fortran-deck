@@ -613,3 +613,14 @@ dialog textarea:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .ownkey a { color: var(--ink); }
 .ownkey p { font-size: 14px; }
 .ownkey .btn { margin-top: 12px; }
+
+/* star rating in the hero */
+.rate { margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.rate-q { font-size: 14px; color: var(--ink-2); }
+.stars { display: inline-flex; gap: 2px; }
+.stars button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: var(--line-2); }
+.stars button svg path { fill: var(--surface-3); stroke: var(--ink-3); stroke-width: 1.25; stroke-linejoin: round; transition: fill var(--t-fast) var(--ease), stroke var(--t-fast) var(--ease); }
+.stars button.on svg path { fill: var(--warn); stroke: var(--warn); }
+.stars button:active svg { transform: scale(.9); }
+.stars button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.rate-avg { font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }

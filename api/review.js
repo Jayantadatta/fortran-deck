@@ -6,31 +6,9 @@
 // Google does not report what is left, so the site counts its own reviews. The limit is
 // AI_DAILY_LIMIT if set, else the count at which Google last said "quota used up".
 import { buildPrompt, callGemini } from '../src/ai-prompt.js';
+import { redis } from './_redis.js';
 
 const hits = new Map();   // light limit per visitor: 20 reviews per hour (per running instance)
-// Vercel names the variables after the prefix chosen when the store is connected (KV_, STORAGE_, ...)
-const urlName = Object.keys(process.env).find(k => /REST_API_URL$|REDIS_REST_URL$/.test(k));
-const R_URL = urlName && process.env[urlName];
-const R_TOK = urlName && process.env[urlName.replace(/URL$/, 'TOKEN')];
-
-let tcp = null;   // a client for a plain REDIS_URL, kept between calls on a warm instance
-async function redis(cmds) {
-  try {
-    if (R_URL && R_TOK) {
-      const r = await fetch(R_URL.replace(/\/$/, '') + '/pipeline', { method: 'POST', headers: { authorization: 'Bearer ' + R_TOK, 'content-type': 'application/json' }, body: JSON.stringify(cmds) });
-      return r.ok ? (await r.json()).map(x => x.result) : null;
-    }
-    if (!process.env.REDIS_URL) return null;
-    if (!tcp) {
-      const { createClient } = await import('redis');
-      tcp = createClient({ url: process.env.REDIS_URL, socket: { connectTimeout: 4000, reconnectStrategy: false } });
-      tcp.on('error', () => {});
-      await tcp.connect();
-    }
-    return await Promise.all(cmds.map(c => tcp.sendCommand(c.map(String))));
-  } catch { tcp = null; return null; }
-}
-
 // Gemini's free quota resets at midnight Pacific time
 export function day(now = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map(x => [x.type, x.value]));

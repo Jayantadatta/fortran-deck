@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { getUsage, gaugeSvg, usageText, left } from './usage.js';
 import { sound } from './sound.js';
 import * as store from './store.js';
-import { esc, $, reduced, ask, toast } from './ui.js';
+import { esc, $, $$, reduced, ask, toast } from './ui.js';
 
 const app = document.getElementById('app');
 const REPO = 'https://github.com/Jayantadatta/fortran-deck';
@@ -15,6 +15,35 @@ const LAB = 'https://fortran-practice-lab.vercel.app';
 let bench = null, deck = null;
 
 const codeLines = id => P[id].solution.split('\n').map(l => l.replace(/\s+$/, '')).filter(l => l.trim() && !/^\s*!/.test(l));
+
+const STAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z"/></svg>';
+
+// star ratings: anyone can rate once per browser (rating again replaces it); the average is live
+function mountRating() {
+  const box = $('#rate'); if (!box) return;
+  let id = store.get('rateid', '');
+  if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); store.set('rateid', id); }
+  const mine = () => store.get('myrate', 0);
+  const paint = n => $$('.stars button', box).forEach(b => b.classList.toggle('on', +b.dataset.s <= n));
+  const show = r => { const t = $('#rate-avg'); if (!t || !r || !r.ok) return; t.textContent = r.count ? `${r.avg.toFixed(1)} out of 5 from ${r.count} rating${r.count > 1 ? 's' : ''}` : 'Be the first to rate it'; };
+  const load = () => fetch('/api/rate', { cache: 'no-store' }).then(x => x.json()).then(show).catch(() => {});
+  paint(mine());
+  $$('.stars button', box).forEach(b => {
+    b.onmouseenter = () => paint(+b.dataset.s);
+    b.onfocus = () => paint(+b.dataset.s);
+    b.onclick = async () => {
+      const n = +b.dataset.s; store.set('myrate', n); paint(n);
+      $$('.stars button', box).forEach(x => x.setAttribute('aria-pressed', +x.dataset.s === n));
+      $('#rate-q').textContent = 'Your rating';
+      try { const r = await fetch('/api/rate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, stars: n }) }).then(x => x.json()); show(r); toast(r.ok ? 'Thanks for rating' : 'Could not save your rating. Try again later.'); }
+      catch { toast('Could not save your rating. Try again later.'); }
+    };
+  });
+  $('.stars', box).onmouseleave = () => paint(mine());
+  $('.stars', box).addEventListener('focusout', () => paint(mine()));
+  load();
+  const t = setInterval(() => { if (!document.body.contains(box)) clearInterval(t); else if (!document.hidden) load(); }, 30e3);
+}
 
 // hero: a Mandelbrot loop typed onto the page, coloured like the editor
 const K = t => `<span class="k">${t}</span>`, N = t => `<span class="n">${t}</span>`, F = t => `<span class="f">${t}</span>`, C = t => `<span class="c">${t}</span>`, S = t => `<span class="s">${t}</span>`;
@@ -81,7 +110,11 @@ function home() {
           <a class="btn lg" href="#/play">${icon('FlaskConical', 18)}Free playground</a>
         </div>
         <p class="meta">No sign-up. Works on phones too. Your work stays in this browser.</p>
-        ${started ? `<div class="progress" aria-label="Your progress"><span class="bar-t"><i style="width:${Math.round(passed / total * 100)}%"></i></span><span>${passed} of ${total} passed</span></div>` : ''}
+        <div class="rate" id="rate">
+          <span class="rate-q" id="rate-q">${store.get('myrate', 0) ? 'Your rating' : 'Rate Fortran Deck'}</span>
+          <div class="stars" role="group" aria-labelledby="rate-q">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-s="${n}" aria-label="${n} star${n > 1 ? 's' : ''}" aria-pressed="${store.get('myrate', 0) === n}">${STAR}</button>`).join('')}</div>
+          <span class="rate-avg" id="rate-avg" aria-live="polite"></span>
+        </div>
       </div>
       <div class="deck-stage" id="deck" role="img" aria-label="A deck of punch cards holding the first lines of the solution to question 7.1. Each hole spells one character."></div>
       <pre class="hero-code" aria-label="Fortran code that draws the Mandelbrot set">${HERO_CODE}</pre>
@@ -213,6 +246,7 @@ print *, sum(c), maxval(c)</pre></div><figcaption><b>Now:</b> one line multiplie
   const host = $('#deck'), lines = codeLines(sample);
   const gl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
   typeCode($('.hero-code'));
+  mountRating();
   $('#l-key').onclick = async () => {
     const k = await ask({ title: 'Your free AI key', text: 'Paste the key from aistudio.google.com/apikey. Leave it empty to remove it.', input: store.get('aikey', ''), ok: 'Save', allowEmpty: true });
     if (k == null) return;
