@@ -18,6 +18,9 @@ const codeLines = id => P[id].solution.split('\n').map(l => l.replace(/\s+$/, ''
 function home() {
   const prog = store.progress();
   const sample = 'a7q1', p = P[sample];
+  const heroOut = () => ((p && p.expected && p.expected[0] && p.expected[0].content) || '').replace(/\r/g, '').split('\n').slice(0, 6)
+    .map((l, i) => `<span class="ln" style="--i:${i}">${esc(l.replace(/\s+$/, '')) || ' '}</span>`).join('');
+  const ruler = () => Array.from({ length: 80 }, (_, i) => `<i${(i + 1) % 10 === 0 ? ` data-n="${i + 1}"` : [5, 6, 72].includes(i + 1) ? ' class="k"' : ''}></i>`).join('');
   const firstOpen = (() => { for (const g of groups()) for (const x of g.list) if (!(prog[x.id] && prog[x.id].pass)) return x.id; return 'a1q1'; })();
   const started = Object.keys(prog).length > 0;
   const total = Object.keys(P).length, passed = Object.values(prog).filter(x => x.pass).length;
@@ -33,7 +36,7 @@ function home() {
   </div></header>
   <main id="main">
     <section class="hero"><div class="wrap hero-grid">
-      <div>
+      <div class="hero-text">
         <h1>Punch it in. Run real Fortran.</h1>
         <p class="lede">Free AMTH 250 practice: write, run with gfortran, check every assignment answer.</p>
         <div class="acts">
@@ -44,6 +47,11 @@ function home() {
         ${started ? `<div class="progress" aria-label="Your progress"><span class="bar-t"><i style="width:${Math.round(passed / total * 100)}%"></i></span><span>${passed} of ${total} passed</span></div>` : ''}
       </div>
       <div class="deck-stage" id="deck" role="img" aria-label="A deck of punch cards holding the first lines of the solution to question 7.1. Each hole spells one character."></div>
+      <figure class="hero-print" aria-label="The output file the program writes">
+        <div class="paper"><pre>${heroOut()}</pre></div>
+        <figcaption>Cards in, printout out: question 7.1 run on gfortran</figcaption>
+      </figure>
+      <div class="hero-ruler" aria-hidden="true">${ruler()}</div>
     </div></section>
 
     <section class="sec" id="inside" aria-labelledby="in-h"><div class="wrap">
