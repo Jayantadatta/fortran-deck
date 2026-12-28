@@ -1,26 +1,32 @@
 # Fortran Deck
 
-Free Fortran practice in the browser: write a program, run it with real gfortran, and check it against the AMTH 250 (University of Dhaka) assignment answers.
+Free Fortran practice for AMTH 250 that works on your phone. Write a program, run it with real gfortran, and check it against every assignment answer.
 
-Live: https://fortran-deck.vercel.app
+**Open it: https://fortran-deck.vercel.app**
 
-- Runs on Compiler Explorer (godbolt.org), gfortran 14.2, with keyboard input and input files. Every file the program writes comes back.
-- Check accepts any correct method, not only the sample layout.
-- Each question has the sheet's text, the logic, and a line-by-line explanation in English and Bangla.
-- Saves: every Check is kept, plus your own named versions. Backup to a file from the menu.
-- Your code as punch cards (Deck tab), line-printer output, and machine-room sounds (toggle in the top bar).
+- **Run real Fortran:** gfortran 14 on Compiler Explorer, with keyboard input, input files, and every file your program writes.
+- **Check your answer:** compares your output with the sheet and accepts other correct methods. Wrong lines are marked.
+- **Learn each question:** the question, a picture of the idea, a YouTube video on the method, hints one at a time, and a line-by-line explanation in English and Bangla.
+- **Made for phones:** a key bar for Fortran symbols, and Run asks for keyboard input when the program needs it.
+- **Keep your tries:** every Check is saved, you can save your own versions, and you can download a backup. No sign-up; work stays in your browser.
 
-Keys: F9 run, F8 check, Ctrl+S save, Ctrl+/ comment.
+Keys on a computer: F9 run, F8 check, Ctrl+S save, Ctrl+/ comment.
 
 ## Develop
 
-```
+```sh
 npm install
-npm run dev
+npm run dev        # local site
+npm test           # compiler and checker tests against Compiler Explorer
+npm run build
 ```
 
-Questions, solutions and explanations come from the [fortran_ass](https://github.com/Jayantadatta/fortran_ass) repo. After changing them there, run `npm run sync` (expects `../Assignments/fortran_ass`, or set `SRC`).
+| Folder | What is in it |
+| --- | --- |
+| `src/` | the app: `main.js` (home), `bench.js` (workbench), `compiler.js`, `judge.js` (checker), `learn.js` (pictures and videos) |
+| `scripts/` | `sync-content.mjs` (pulls the questions), `test-compiler.mjs` |
+| `public/` | favicon |
 
-## Credit
+Questions, solutions and explanations come from [fortran_ass](https://github.com/Jayantadatta/fortran_ass). After changing them there, run `npm run sync` (expects `../Assignments/fortran_ass`, or set `SRC`).
 
 Made by [Jayanta Datta](https://github.com/Jayantadatta).

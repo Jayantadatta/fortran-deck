@@ -12,19 +12,19 @@ export function toast(msg) {
 }
 
 // ask({ title, text, input, ok, cancel, danger }) -> resolves to the typed text, true, or null when cancelled
-export function ask({ title, text = '', input = null, ok = 'OK', cancel = 'Cancel' }) {
+export function ask({ title, text = '', input = null, area = null, ok = 'OK', cancel = 'Cancel', allowEmpty = false }) {
   return new Promise(res => {
     const d = document.createElement('dialog');
-    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${input !== null ? `<label class="sr" for="dlg-in">${esc(title)}</label><input type="text" id="dlg-in" value="${esc(input)}" autocomplete="off">` : ''}
+    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${input !== null ? `<label class="sr" for="dlg-in">${esc(title)}</label><input type="text" id="dlg-in" value="${esc(input)}" autocomplete="off">` : ''}${area !== null ? `<label class="sr" for="dlg-in">${esc(title)}</label><textarea id="dlg-in" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="${esc(area.placeholder || '')}">${esc(area.value || '')}</textarea>` : ''}
       <div class="row">${cancel ? `<button class="btn ghost" value="cancel" type="submit">${esc(cancel)}</button>` : ''}<button class="btn primary" value="ok" type="submit">${esc(ok)}</button></div></form>`;
     document.body.appendChild(d);
-    const inp = d.querySelector('input');
+    const inp = d.querySelector('#dlg-in');
     d.addEventListener('close', () => {
-      const v = d.returnValue === 'ok' ? (inp ? inp.value.trim() : true) : null;
-      d.remove(); res(v === '' ? null : v);
+      const v = d.returnValue === 'ok' ? (inp ? (area !== null ? inp.value.replace(/\s+$/, '') : inp.value.trim()) : true) : null;
+      d.remove(); res(v === '' && !allowEmpty ? null : v);
     });
     d.showModal();
-    if (inp) { inp.focus(); inp.select(); } else d.querySelector('.btn.primary').focus();
+    if (inp) { inp.focus(); if (area === null) inp.select(); } else d.querySelector('.btn.primary').focus();
   });
 }
 

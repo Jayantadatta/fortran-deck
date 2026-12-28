@@ -1,4 +1,5 @@
 import './styles.css';
+import { inject } from '@vercel/analytics';
 import content from './content.json';
 import { mountBench, groups, MARK, Q, P, label, AUTHOR, AUTHOR_URL } from './bench.js';
 import { cardCanvas } from './cards.js';
@@ -115,5 +116,6 @@ function route() {
   if (h.startsWith('#') && !h.startsWith('#/')) { const t = document.getElementById(h.slice(1)); t && t.scrollIntoView(); } else scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
+inject({ mode: import.meta.env.DEV ? 'development' : 'production' });   // visitor count, only visible to the owner in the Vercel dashboard
 addEventListener('pointerdown', () => sound.unlock(), { once: true });
 route();

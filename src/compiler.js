@@ -140,7 +140,7 @@ export function hint(msg) {
     [/Syntax error in (argument|OPEN|WRITE|READ)/i, 'Check the brackets, quotes and commas in this statement.'],
     [/Rank mismatch|Incompatible ranks/i, 'Array shapes do not match on the two sides.'],
     [/Index .* (above|below) .* bound|out of bounds/i, 'An array index goes past the size you declared.'],
-    [/End of file/i, 'The program tried to read more than the input has. Check the input file or the keyboard input.'],
+    [/End of file/i, 'The program tried to read more than the input has. Each read(*,*) starts on a new line, so give every read its own line of input (open the Input tab), or read several values in one statement: read(*,*) a, b, c.'],
     [/Cannot open file|No such file/i, 'The input file is missing or its name differs from the one in open(...).'],
     [/Unterminated character constant/i, 'A quote is not closed on this line.'],
     [/Symbol .* at \(1\) already has basic type/i, 'This name is declared twice.'],

@@ -8,6 +8,7 @@ import { cardCanvas } from './cards.js';
 import { icon } from './icons.js';
 import * as store from './store.js';
 import { esc, $, $$, toast, ask, when, reduced } from './ui.js';
+import { learnHtml } from './learn.js';
 
 const P = Object.fromEntries(content.problems.map(p => [p.id, p]));
 const Q = content.questions, X = content.explain;
@@ -184,12 +185,12 @@ export function mountBench(root, startId) {
         <div class="reveal-sol"><button class="btn sm" data-act="solution">${icon('Eye', 14)}Load the sheet's solution</button></div></div>`;
     } else if (infoTab === 'logic') {
       const n = x ? Math.min(hints, x.logic.length) : 0;
-      box.innerHTML = x ? `<div class="doc"><div class="doc-head"><h3>How to think about it</h3></div><p class="topic">One hint at a time. Try the next line of code before you open the next hint.</p><ol class="steps">${x.logic.slice(0, n).map(s => `<li class="hint-in"><div>${s}</div></li>`).join('')}</ol>
+      box.innerHTML = x ? `<div class="doc">${learnHtml(id)}<div class="doc-head"><h3>How to think about it</h3></div><p class="topic">One hint at a time. Try the next line of code before you open the next hint.</p><ol class="steps">${x.logic.slice(0, n).map(s => `<li class="hint-in"><div>${s}</div></li>`).join('')}</ol>
         ${n < x.logic.length ? `<div class="reveal-sol"><button class="btn sm" data-hint="1">${icon('Lightbulb', 14)}Next hint (${n + 1} of ${x.logic.length})</button><button class="btn ghost sm" data-hint="all">Show all</button></div>` : ''}</div>` : '<p class="empty">No notes for this question yet.</p>';
     } else if (infoTab === 'ex') {
       const part = k => (x[k] && (x[k][lang] || x[k])) || [];
       const basics = x && x.basics ? (x.basics[lang] || x.basics.en) : null;
-      box.innerHTML = x ? `<div class="doc"><div class="doc-head"><h3>The solution, line by line</h3><div class="langsw" role="group" aria-label="Language"><button data-lang="en" aria-pressed="${lang === 'en'}">EN</button><button data-lang="bn" aria-pressed="${lang === 'bn'}" aria-label="Bangla">B</button></div></div>
+      box.innerHTML = x ? `<div class="doc">${learnHtml(id)}<div class="doc-head"><h3>The solution, line by line</h3><div class="langsw" role="group" aria-label="Language"><button data-lang="en" aria-pressed="${lang === 'en'}">EN</button><button data-lang="bn" aria-pressed="${lang === 'bn'}" aria-label="Bangla">B</button></div></div>
         ${basics ? `<h3 style="font-size:15px;margin:4px 0 10px">${lang === 'bn' ? 'আগে basics' : 'Basics first'}</h3><ul>${basics.map(s => `<li>${s}</li>`).join('')}</ul><h3 style="font-size:15px;margin:18px 0 10px">${lang === 'bn' ? 'Code-এর ব্যাখ্যা' : 'The code'}</h3>` : ''}
         <ol class="steps">${(lang === 'bn' ? x.bn : x.en).map(s => `<li><div>${s}</div></li>`).join('')}</ol></div>` : '<p class="empty">No explanation for this question yet.</p>';
     } else if (infoTab === 'guide') {
@@ -279,6 +280,8 @@ export function mountBench(root, startId) {
     for (const o of res.outputs) { if (lines.length) lines.push(['', '']); push('---- ' + o.name + ' ----', 'muted'); push(o.content || '(empty file)'); }
     if (res.code !== 0 && res.stderr.trim()) { lines.push(['', '']); push(res.stderr.trim(), 'err'); }
     const head = `<div class="head"><span>${esc(res.compiler)}</span><span>${(res.ms / 1000).toFixed(1)} s${res.code ? ', exit code ' + res.code : ''}</span></div>`;
+    const used = !p || readsKeyboard(ed.value) ? String(draft.stdin || '').trim() : '';
+    if (used) parts.push(`<div class="used"><span class="muted">Keyboard input</span><code>${esc(used.split('\n').slice(0, 3).join('  /  ') + (used.split('\n').length > 3 ? '  ...' : ''))}</code><button class="lnk" data-go="input">Change</button></div>`);
     box.innerHTML = parts.join('') + `<div class="paper">${head}<pre></pre></div>`;
     const pre = $('pre', box), anim = !reduced() && lines.length;
     lines.forEach(([l, c], i) => {
@@ -289,8 +292,9 @@ export function mountBench(root, startId) {
   }
   function coach() {
     const k = s => `<kbd class="kb">${s}</kbd>`;
-    return `<ol class="coach">${p ? `<li><b>Read the question.</b> <button class="lnk" data-go="q">Open it</button>, or take one <button class="lnk" data-go="logic">hint</button> if you are stuck.</li>` : '<li><b>Write any program.</b> Keyboard input goes in the Input tab.</li>'}
-      <li><b>Write your code</b> where it says <code>! your code here</code>.</li>
+    return `<ol class="coach">${p ? `<li><b>Read the <button class="lnk" data-go="q">question</button>.</b> Stuck? See the picture, the video and one <button class="lnk" data-go="logic">hint</button> at a time.</li>
+      <li><b>Write your code</b> where it says <code>! your code here</code>.</li>` : `<li><b>Change the sample program</b>, or write your own.</li>
+      <li><b>Keyboard input</b> goes in the <button class="lnk" data-go="input">Input tab</button>. If it is empty, Run asks you for it.</li>`}
       <li><button class="btn sm primary" data-go="run">${icon('Play', 14)}Run</button> ${k('F9')} to see what it prints.</li>
       ${p ? `<li><button class="btn sm" data-go="check">${icon('ClipboardCheck', 14)}Check</button> ${k('F8')} to compare with the sheet. Every check is saved.</li>` : ''}</ol>`;
   }
@@ -309,6 +313,7 @@ export function mountBench(root, startId) {
     const t = g.dataset.go;
     if (t === 'run') return doRun();
     if (t === 'check') return doCheck();
+    if (t === 'input') { setOut('input'); const s = $('#b-stdin'); s && s.focus(); return; }
     infoTab = t; infoTabs(); sound.click();
     if (innerWidth <= 760) $('.mtabs [data-m=info]').click();
   });
@@ -377,6 +382,11 @@ export function mountBench(root, startId) {
     if (busy) return;
     sound.unlock();
     const check = kind === 'check';
+    if (!check && readsKeyboard(ed.value) && !String(draft.stdin || '').trim()) {
+      const v = await ask({ title: 'Your program reads from the keyboard', text: 'Type what you would type in the black window. Give each read(*,*) its own line; one read with several values can take them on one line, split by spaces or commas.', area: { placeholder: 'for example\n5\n1 2 3 4 5' }, ok: 'Run', cancel: 'Cancel' });
+      if (v == null) return;
+      draft.stdin = v + '\n'; persist(); renderInputs();
+    }
     const sid = id, sp = p, code = ed.value, stdin = draft.stdin;
     setBusy(true, check ? '#b-check' : '#b-run');
     const files = check ? Object.fromEntries(sp.inputs.map(f => [f.name, f.content])) : { ...draft.files };
@@ -479,6 +489,7 @@ export function mountBench(root, startId) {
   return { open, destroy() { dead = true; document.removeEventListener('keydown', onKey); if (id && draft) store.set(draftKey(id), draft); } };
 }
 
+const readsKeyboard = code => code.split('\n').some(l => /^\s*read\s*(\(\s*(\*|5)\s*[,)]|\*\s*,)/i.test(l.replace(/!.*$/, '')));
 const AUTHOR = 'Jayanta Datta', AUTHOR_URL = 'https://github.com/Jayantadatta';
 const KEYS = [['Tab', '    '], ['(', '(|)'], [')', ')'], ['*', '*'], ['=', ' = '], ['::', ' :: '], ["'", "'|'"], [',', ', '], ['/', '/'], ['+', ' + '], ['-', ' - '], ['**', '**'], ['.', '.'],
   ['do', 'do i = 1, |\n'], ['end do', 'end do\n'], ['if', 'if (|) then\n'], ['end if', 'end if\n'], ['print', 'print *, |'], ['read', 'read(*,*) |'], ['write', 'write(20,*) |']];
