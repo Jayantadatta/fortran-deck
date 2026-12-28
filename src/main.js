@@ -15,12 +15,45 @@ let bench = null, deck = null;
 
 const codeLines = id => P[id].solution.split('\n').map(l => l.replace(/\s+$/, '')).filter(l => l.trim() && !/^\s*!/.test(l));
 
+// hero: a bisection loop typed onto the page, coloured like the editor
+const K = t => `<span class="k">${t}</span>`, N = t => `<span class="n">${t}</span>`, F = t => `<span class="f">${t}</span>`, C = t => `<span class="c">${t}</span>`, S = t => `<span class="s">${t}</span>`;
+const HERO_CODE = [
+  C('! bisection: halve [a, b] each step'),
+  `${K('do while')} (${F('abs')}(b - a) > ${N('1.0d-4')})`,
+  `   p = (a + b) / ${N('2.0d0')}`,
+  `   ${K('if')} (${F('f')}(a) * ${F('f')}(p) < ${N('0.0d0')}) ${K('then')}`,
+  `      b = p`,
+  `   ${K('else')}`,
+  `      a = p`,
+  `   ${K('end if')}`,
+  `${K('end do')}`,
+  `${K('print')} *, ${S("'root ='")}, p   ${C('! 2.706528')}`,
+].map(l => `<span class="l">${l}</span>`).join('');
+
+// types the hero code one character at a time; the full code is already in the page without scripting
+function typeCode(pre) {
+  if (!pre || reduced()) return;
+  const nodes = [], walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) nodes.push([walk.currentNode, walk.currentNode.nodeValue]);
+  nodes.forEach(([n]) => { n.nodeValue = ''; });
+  const caret = document.createElement('span'); caret.className = 'caret'; caret.setAttribute('aria-hidden', 'true');
+  let i = 0, j = 0;
+  const step = () => {
+    if (!document.body.contains(pre)) return;
+    if (i >= nodes.length) { pre.lastElementChild.appendChild(caret); caret.classList.add('done'); return; }
+    const [n, full] = nodes[i];
+    n.nodeValue = full.slice(0, ++j);
+    n.parentNode.insertBefore(caret, n.nextSibling);
+    const ch = full[j - 1];
+    if (j >= full.length) { i++; j = 0; }
+    setTimeout(step, ch === ' ' ? 12 : 26 + Math.random() * 30);
+  };
+  setTimeout(step, 700);
+}
+
 function home() {
   const prog = store.progress();
   const sample = 'a7q1', p = P[sample];
-  const heroOut = () => ((p && p.expected && p.expected[0] && p.expected[0].content) || '').replace(/\r/g, '').split('\n').slice(0, 6)
-    .map((l, i) => `<span class="ln" style="--i:${i}">${esc(l.replace(/\s+$/, '')) || ' '}</span>`).join('');
-  const ruler = () => Array.from({ length: 80 }, (_, i) => `<i${(i + 1) % 10 === 0 ? ` data-n="${i + 1}"` : [5, 6, 72].includes(i + 1) ? ' class="k"' : ''}></i>`).join('');
   const firstOpen = (() => { for (const g of groups()) for (const x of g.list) if (!(prog[x.id] && prog[x.id].pass)) return x.id; return 'a1q1'; })();
   const started = Object.keys(prog).length > 0;
   const total = Object.keys(P).length, passed = Object.values(prog).filter(x => x.pass).length;
@@ -47,11 +80,7 @@ function home() {
         ${started ? `<div class="progress" aria-label="Your progress"><span class="bar-t"><i style="width:${Math.round(passed / total * 100)}%"></i></span><span>${passed} of ${total} passed</span></div>` : ''}
       </div>
       <div class="deck-stage" id="deck" role="img" aria-label="A deck of punch cards holding the first lines of the solution to question 7.1. Each hole spells one character."></div>
-      <figure class="hero-print" aria-label="The output file the program writes">
-        <div class="paper"><pre>${heroOut()}</pre></div>
-        <figcaption>Cards in, printout out: question 7.1 run on gfortran</figcaption>
-      </figure>
-      <div class="hero-ruler" aria-hidden="true">${ruler()}</div>
+      <pre class="hero-code" aria-label="A bisection loop in Fortran">${HERO_CODE}</pre>
     </div></section>
 
     <section class="sec" id="inside" aria-labelledby="in-h"><div class="wrap">
@@ -160,6 +189,7 @@ print *, sum(c), maxval(c)</pre></div><figcaption><b>Now:</b> one line multiplie
   // the 3D deck: WebGL when available, otherwise one flat card
   const host = $('#deck'), lines = codeLines(sample);
   const gl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
+  typeCode($('.hero-code'));
   if (gl) import('./deck3d.js').then(m => { if (document.body.contains(host)) deck = m.mountDeck(host, lines, { reduced: reduced() }); }).catch(() => flat());
   else flat();
   function flat() { host.innerHTML = '<div class="static"></div>'; host.firstChild.appendChild(cardCanvas(lines[0], 1180)); }
