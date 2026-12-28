@@ -83,6 +83,11 @@ export function createEditor(parent, { doc = '', onChange, onRun, onCheck, onSav
     load(v) { view.setState(EditorState.create({ doc: v, extensions })); },   // a fresh editor: undo cannot reach the previous question
     setReadOnly(on) { view.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(on)) }); },
     focus() { view.focus(); },
+    insert(text) {   // type text at the cursor (phone key bar); "|" marks where the cursor ends up
+      const at = text.indexOf('|'), ins = text.replace('|', ''), r = view.state.selection.main;
+      view.dispatch({ changes: { from: r.from, to: r.to, insert: ins }, selection: { anchor: r.from + (at < 0 ? ins.length : at) }, scrollIntoView: true });
+      view.focus();
+    },
     marks(errors) {
       const doc = view.state.doc;
       const ds = errors.filter(e => e.line >= 1 && e.line <= doc.lines).map(e => {

@@ -20,3 +20,7 @@ npm run dev
 ```
 
 Questions, solutions and explanations come from the [fortran_ass](https://github.com/Jayantadatta/fortran_ass) repo. After changing them there, run `npm run sync` (expects `../Assignments/fortran_ass`, or set `SRC`).
+
+## Credit
+
+Made by [Jayanta Datta](https://github.com/Jayantadatta).

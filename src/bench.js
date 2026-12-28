@@ -73,7 +73,11 @@ export function mountBench(root, startId) {
           <button role="menuitem" data-act="backup">${icon('FileDown')}Download backup of all my work</button>
           <button role="menuitem" data-act="restore">${icon('FileUp')}Load a backup file</button>
           <hr>
+          <button role="menuitem" data-act="bigger">${icon('ZoomIn')}Bigger code text</button>
+          <button role="menuitem" data-act="smaller">${icon('ZoomOut')}Smaller code text</button>
           <button role="menuitem" data-act="keys">${icon('Keyboard')}Keyboard shortcuts</button>
+          <hr>
+          <a role="menuitem" class="credit" href="${AUTHOR_URL}" target="_blank" rel="noopener">Made by ${AUTHOR}</a>
         </div>
       </div>
     </header>
@@ -82,6 +86,7 @@ export function mountBench(root, startId) {
       <aside class="side" id="b-list" aria-label="Questions"></aside>
       <section class="mid" id="b-mid" aria-label="Editor and output">
         <div class="ed" id="b-ed"></div>
+        <div class="keybar" id="b-keys" role="toolbar" aria-label="Fortran symbols">${KEYS.map(([k, t]) => `<button type="button" data-ins="${esc(t)}">${esc(k)}</button>`).join('')}</div>
         <div class="out">
           <div class="tabs" role="tablist" aria-label="Output">
             <button role="tab" data-o="print" aria-selected="true">Output</button>
@@ -107,7 +112,7 @@ export function mountBench(root, startId) {
     </div>
   </div>`;
 
-  let id = null, p = null, draft = null, last = null, verdict = null, outTab = 'print', infoTab = 'q', lang = store.get('lang', 'en');
+  let id = null, p = null, draft = null, last = null, verdict = null, outTab = 'print', infoTab = 'q', lang = store.get('lang', 'en'), hints = 1;
   const ed = createEditor($('#b-ed'), { onChange: v => { draft.code = v; persist(); }, onRun: doRun, onCheck: doCheck, onSave: saveVersion });
   let saveT = 0;
   const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set(draftKey(id), draft), 300); };
@@ -178,7 +183,9 @@ export function mountBench(root, startId) {
         <div class="files-need"><div>Reads ${p.inputs.map(f => `<span>${esc(f.name)}</span>`).join(', ') || 'no files'}</div><div>Writes ${p.expected.map(f => `<span>${esc(f.name)}</span>`).join(', ')}</div></div>
         <div class="reveal-sol"><button class="btn sm" data-act="solution">${icon('Eye', 14)}Load the sheet's solution</button></div></div>`;
     } else if (infoTab === 'logic') {
-      box.innerHTML = x ? `<div class="doc"><div class="doc-head"><h3>How to think about it</h3></div><ol class="steps">${x.logic.map(s => `<li><div>${s}</div></li>`).join('')}</ol></div>` : '<p class="empty">No notes for this question yet.</p>';
+      const n = x ? Math.min(hints, x.logic.length) : 0;
+      box.innerHTML = x ? `<div class="doc"><div class="doc-head"><h3>How to think about it</h3></div><p class="topic">One hint at a time. Try the next line of code before you open the next hint.</p><ol class="steps">${x.logic.slice(0, n).map(s => `<li class="hint-in"><div>${s}</div></li>`).join('')}</ol>
+        ${n < x.logic.length ? `<div class="reveal-sol"><button class="btn sm" data-hint="1">${icon('Lightbulb', 14)}Next hint (${n + 1} of ${x.logic.length})</button><button class="btn ghost sm" data-hint="all">Show all</button></div>` : ''}</div>` : '<p class="empty">No notes for this question yet.</p>';
     } else if (infoTab === 'ex') {
       const part = k => (x[k] && (x[k][lang] || x[k])) || [];
       const basics = x && x.basics ? (x.basics[lang] || x.basics.en) : null;
@@ -192,6 +199,8 @@ export function mountBench(root, startId) {
   $('#b-info').addEventListener('click', async e => {
     const lb = e.target.closest('[data-lang]');
     if (lb) { lang = lb.dataset.lang; store.set('lang', lang); renderInfo(); sound.click(); return; }
+    const h = e.target.closest('[data-hint]');
+    if (h) { hints = h.dataset.hint === 'all' ? 99 : hints + 1; renderInfo(); sound.click(); return; }
     const a = e.target.closest('[data-act]');
     if (a && a.dataset.act === 'solution') return menuAct('solution');
     const s = e.target.closest('[data-sv]');
@@ -262,7 +271,7 @@ export function mountBench(root, startId) {
     const box = $('.pane[data-o=print]');
     const parts = [];
     if (verdict) parts.push(verdictHtml(verdict));
-    if (!res) { box.innerHTML = parts.join('') + `<p class="empty">Press <kbd>F9</kbd> to run your program${p ? ', or <kbd>F8</kbd> to check it against the sheet' : ''}. Screen output and every file it writes are printed here.</p>`; return; }
+    if (!res) { box.innerHTML = parts.join('') + coach(); return; }
     if (!res.ok) { box.innerHTML = parts.join('') + `<p class="empty">Not built. ${res.errors.filter(e => e.type === 'error').length || 'Some'} error(s) are listed in the Build tab and marked in the editor.</p>`; return; }
     const lines = [];
     const push = (s, cls = '') => s.replace(/\n$/, '').split('\n').forEach(l => lines.push([l, cls]));
@@ -278,9 +287,33 @@ export function mountBench(root, startId) {
       pre.appendChild(s);
     });
   }
-  function verdictHtml(v) {
-    return `<div class="verdict ${v.pass ? 'pass' : v.level}" role="status"><div><h3>${esc(v.title)}</h3><p>${esc(v.summary)}</p></div>${v.pass ? '<span class="stamp go">Accepted</span>' : ''}</div>`;
+  function coach() {
+    const k = s => `<kbd class="kb">${s}</kbd>`;
+    return `<ol class="coach">${p ? `<li><b>Read the question.</b> <button class="lnk" data-go="q">Open it</button>, or take one <button class="lnk" data-go="logic">hint</button> if you are stuck.</li>` : '<li><b>Write any program.</b> Keyboard input goes in the Input tab.</li>'}
+      <li><b>Write your code</b> where it says <code>! your code here</code>.</li>
+      <li><button class="btn sm primary" data-go="run">${icon('Play', 14)}Run</button> ${k('F9')} to see what it prints.</li>
+      ${p ? `<li><button class="btn sm" data-go="check">${icon('ClipboardCheck', 14)}Check</button> ${k('F8')} to compare with the sheet. Every check is saved.</li>` : ''}</ol>`;
   }
+  function nextOpen() {
+    const prog = store.progress(), all = content.problems.map(x => x.id), i = all.indexOf(id);
+    return [...all.slice(i + 1), ...all.slice(0, i)].find(x => !(prog[x] && prog[x].pass));
+  }
+  function verdictHtml(v) {
+    const nx = v.pass && nextOpen();
+    const act = v.pass ? (nx ? `<a class="btn sm primary" href="#/q/${nx}">Next: ${label(nx)}${icon('ArrowRight', 14)}</a>` : '<span class="muted">Every question passed.</span>')
+      : `<button class="btn sm" data-go="logic">${icon('Lightbulb', 14)}Get a hint</button>`;
+    return `<div class="verdict ${v.pass ? 'pass' : v.level}" role="status"><div><h3>${esc(v.title)}</h3><p>${esc(v.summary)}</p><div class="v-act">${act}</div></div>${v.pass ? '<span class="stamp go">Accepted</span>' : ''}</div>`;
+  }
+  $('#b-mid').addEventListener('click', e => {
+    const g = e.target.closest('[data-go]'); if (!g) return;
+    const t = g.dataset.go;
+    if (t === 'run') return doRun();
+    if (t === 'check') return doCheck();
+    infoTab = t; infoTabs(); sound.click();
+    if (innerWidth <= 760) $('.mtabs [data-m=info]').click();
+  });
+  $('#b-keys').addEventListener('pointerdown', e => e.preventDefault());   // keep the phone keyboard open
+  $('#b-keys').addEventListener('click', e => { const b = e.target.closest('[data-ins]'); if (b) { ed.insert(b.dataset.ins); sound.key(); } });
   function renderFiles(res) {
     const box = $('.pane[data-o=files]');
     const n = res && res.ok ? res.outputs.length : 0;
@@ -409,6 +442,7 @@ export function mountBench(root, startId) {
       };
       f.click();
     }
+    if (a === 'bigger' || a === 'smaller') { codeSize(a === 'bigger' ? 1 : -1); return; }
     if (a === 'keys') ask({ title: 'Keyboard shortcuts', text: 'F9 or Ctrl+Enter: run.  F8 or Ctrl+Shift+Enter: check.  Ctrl+S: save a version.  Ctrl+/: comment a line.  Ctrl+F: find.  Ctrl+Z: undo.', ok: 'Close', cancel: null });
   }
 
@@ -428,7 +462,7 @@ export function mountBench(root, startId) {
   function open(nid) {
     if (!(nid === 'play' || P[nid])) nid = 'play';
     if (id && draft) store.set(draftKey(id), draft);
-    id = nid; p = P[id] || null; draft = loadDraft(id); last = null; verdict = null; deckFor = '';
+    id = nid; p = P[id] || null; draft = loadDraft(id); last = null; verdict = null; deckFor = ''; hints = 1;
     ed.load(draft.code);
     $('#b-qid').textContent = p ? label(id) : '';
     $('#b-title').textContent = p ? Q[id].t : 'Playground';
@@ -440,9 +474,19 @@ export function mountBench(root, startId) {
     if (outTab === 'deck') renderDeck();
     const cur = $('#b-list [aria-current]'); cur && cur.scrollIntoView({ block: 'nearest' });
   }
+  codeSize(0);
   open(startId);
   return { open, destroy() { dead = true; document.removeEventListener('keydown', onKey); if (id && draft) store.set(draftKey(id), draft); } };
 }
 
+const AUTHOR = 'Jayanta Datta', AUTHOR_URL = 'https://github.com/Jayantadatta';
+const KEYS = [['Tab', '    '], ['(', '(|)'], [')', ')'], ['*', '*'], ['=', ' = '], ['::', ' :: '], ["'", "'|'"], [',', ', '], ['/', '/'], ['+', ' + '], ['-', ' - '], ['**', '**'], ['.', '.'],
+  ['do', 'do i = 1, |\n'], ['end do', 'end do\n'], ['if', 'if (|) then\n'], ['end if', 'end if\n'], ['print', 'print *, |'], ['read', 'read(*,*) |'], ['write', 'write(20,*) |']];
+function codeSize(step) {
+  const s = Math.max(11, Math.min(22, store.get('size', innerWidth <= 760 ? 14 : 14.5) + step));
+  store.set('size', s); document.documentElement.style.setProperty('--code-size', s + 'px');
+  if (step) toast('Code text ' + s + ' px');
+}
+export { AUTHOR, AUTHOR_URL };
 export const MARK = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 5h21a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10z" fill="var(--card)"/><g fill="var(--bg)"><rect x="8" y="9" width="2" height="4"/><rect x="13" y="15" width="2" height="4"/><rect x="18" y="9" width="2" height="4"/><rect x="18" y="20" width="2" height="4"/><rect x="23" y="15" width="2" height="4"/></g><rect x="27" y="5" width="3" height="22" fill="var(--accent)"/></svg>`;
 export { P, Q, label };

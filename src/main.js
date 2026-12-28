@@ -1,6 +1,6 @@
 import './styles.css';
 import content from './content.json';
-import { mountBench, groups, MARK, Q, P, label } from './bench.js';
+import { mountBench, groups, MARK, Q, P, label, AUTHOR, AUTHOR_URL } from './bench.js';
 import { cardCanvas } from './cards.js';
 import { icon } from './icons.js';
 import { sound } from './sound.js';
@@ -19,6 +19,7 @@ function home() {
   const sample = 'a7q1', p = P[sample];
   const firstOpen = (() => { for (const g of groups()) for (const x of g.list) if (!(prog[x.id] && prog[x.id].pass)) return x.id; return 'a1q1'; })();
   const started = Object.keys(prog).length > 0;
+  const total = Object.keys(P).length, passed = Object.values(prog).filter(x => x.pass).length;
   app.innerHTML = `
   <header class="nav"><div class="nav-in">
     <a class="mark" href="#/">${MARK}Fortran Deck</a>
@@ -38,7 +39,8 @@ function home() {
           <a class="btn primary lg" href="#/q/${firstOpen}">${icon('Play', 18)}${started ? 'Continue with ' + label(firstOpen) : 'Start with question 1.1'}</a>
           <a class="btn lg" href="#/play">${icon('FlaskConical', 18)}Open the playground</a>
         </div>
-        <p class="meta">No sign-up. Your work stays in this browser.</p>
+        <p class="meta">No sign-up. Works on phones too. Your work stays in this browser.</p>
+        ${started ? `<div class="progress" aria-label="Your progress"><span class="bar-t"><i style="width:${Math.round(passed / total * 100)}%"></i></span><span>${passed} of ${total} passed</span></div>` : ''}
       </div>
       <div class="deck-stage" id="deck" role="img" aria-label="A deck of punch cards holding the first lines of the solution to question 7.1. Each hole spells one character."></div>
     </div></section>
@@ -63,7 +65,7 @@ function home() {
     </div></section>
 
     <section class="sec" aria-labelledby="k-h"><div class="wrap">
-      <div class="sec-head"><h2 id="k-h">Keys for exam speed</h2><p>The same keys work everywhere in the workbench.</p></div>
+      <div class="sec-head"><h2 id="k-h">Keys for exam speed</h2><p>The same keys work everywhere in the workbench. On a phone, a row of Fortran keys (brackets, ::, do, print) sits above the keyboard instead.</p></div>
       <div class="keys">
         <div><span class="k"><kbd>F9</kbd></span>Run</div>
         <div><span class="k"><kbd>F8</kbd></span>Check against the sheet</div>
@@ -76,6 +78,7 @@ function home() {
   </main>
   <footer class="foot"><div class="wrap">
     <a class="mark" href="#/">${MARK}Fortran Deck</a>
+    <p class="by">Made by <a href="${AUTHOR_URL}">${AUTHOR}</a></p>
     <nav aria-label="Links"><a href="${REPO}">Source on GitHub</a><a href="${LAB}">Code::Blocks style lab</a><a href="https://godbolt.org">Compiler Explorer</a></nav>
     <p>Programs compile and run on Compiler Explorer (godbolt.org) with gfortran 14.2. A run stops after about 20 seconds. Saves, progress and drafts stay in this browser; download a backup from the workbench menu to move them.</p>
   </div></footer>`;
