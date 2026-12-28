@@ -13,6 +13,7 @@ import { EXAMPLES, shareUrl, readShared } from './examples.js';
 import { codeIssues, readsFile, hiddenOk } from './rules.js';
 import HIDDEN from './hidden.json';
 import { buildPrompt, callGemini } from './ai-prompt.js';
+import { renderGraph } from './graph.js';
 
 const P = Object.fromEntries(content.problems.map(p => [p.id, p]));
 const Q = content.questions, X = content.explain;
@@ -99,7 +100,7 @@ export function mountBench(root, startId) {
             <button role="tab" data-o="files" aria-selected="false">Files <span class="n" id="n-files"></span></button>
             <button role="tab" data-o="input" aria-selected="false">Input</button>
             <button role="tab" data-o="build" aria-selected="false">Build <span class="n" id="n-build"></span></button>
-            <button role="tab" data-o="deck" aria-selected="false">Deck</button>
+            <button role="tab" data-o="graph" aria-selected="false">Graph</button>
             <span class="grow"></span>
             <button class="btn ghost icon sm" id="b-max" aria-label="Bigger output">${icon('Maximize2')}</button>
           </div>
@@ -107,7 +108,7 @@ export function mountBench(root, startId) {
           <div class="pane" data-o="files" hidden></div>
           <div class="pane" data-o="input" hidden></div>
           <div class="pane" data-o="build" hidden></div>
-          <div class="pane" data-o="deck" hidden></div>
+          <div class="pane" data-o="graph" hidden></div>
           <div class="reader" id="b-reader" aria-hidden="true">${'<i></i>'.repeat(7)}</div>
         </div>
       </section>
@@ -158,7 +159,7 @@ export function mountBench(root, startId) {
     outTab = t;
     $$('.out .tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.o === t));
     $$('.out .pane').forEach(x => { x.hidden = x.dataset.o !== t; });
-    if (t === 'deck') renderDeck();
+    if (t === 'graph') renderDeck();
   }
   $('.out .tabs').addEventListener('click', e => { const b = e.target.closest('[role=tab]'); if (b) { setOut(b.dataset.o); sound.click(); } });
   $('#b-max').onclick = () => {
@@ -370,15 +371,12 @@ export function mountBench(root, startId) {
   $('.pane[data-o=build]').addEventListener('click', e => { const b = e.target.closest('[data-line]'); if (b && +b.dataset.line) { ed.goto(+b.dataset.line); if (innerWidth <= 760) $('.mtabs [data-m=code]').click(); } });
 
   let deckFor = '';
-  function renderDeck() {
-    const box = $('.pane[data-o=deck]');
-    if (deckFor === ed.value) return;
-    deckFor = ed.value;
-    const lines = ed.value.replace(/\s+$/, '').split('\n'), MAXC = 48;
-    box.innerHTML = `<div class="deckview"></div>`;
-    const dv = $('.deckview', box);
-    lines.slice(0, MAXC).forEach((l, i) => { const c = cardCanvas(l, 760, { band: i === 0 ? getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() : null }); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Card ' + (i + 1) + ': ' + (l.trim() || 'blank')); dv.appendChild(c); });
-    if (lines.length > MAXC) dv.insertAdjacentHTML('beforeend', `<p class="more">and ${lines.length - MAXC} more cards</p>`);
+  function renderDeck() {   // the Graph tab
+    const box = $('.pane[data-o=graph]');
+    if (!last || !last.ok) { box.innerHTML = '<p class="empty">Run your program, and any table of numbers it prints is drawn here as a graph.</p>'; return; }
+    if (deckFor === 'drawn') return;
+    deckFor = 'drawn';
+    renderGraph(box, [...(last.outputs || []).map(o => ({ name: o.name, text: o.content })), { name: 'the screen', text: last.stdout || '' }], reduced());
   }
 
   /* ---------- run and check ---------- */
@@ -421,7 +419,9 @@ export function mountBench(root, startId) {
     if (dead) return;
     setBusy(false);
     if (check) {
+      const first = v.pass && !(store.progress()[sid] || {}).pass;
       store.mark(sid, v.pass);
+      if (first && sid === id) celebrate();
       store.addSave(sid, { label: 'Check: ' + v.title, code, stdin, verdict: { pass: v.pass, title: v.title }, auto: true });
     }
     if (sid !== id) { renderList(); toast((check ? 'Check' : 'Run') + ' of ' + (sp ? label(sid) : 'the playground') + ' finished: ' + (v ? v.title : res.ok ? 'done' : 'not built') + '. It is in that question\'s Saves.'); return; }
@@ -429,10 +429,21 @@ export function mountBench(root, startId) {
     ed.marks(res.errors);
     if (check) { renderList(); infoTabs(); }
     printPaper(res); renderFiles(res); renderBuild(res);
+    if (outTab === 'graph') renderDeck();
     if (!res.ok) { sound.error(); setOut('build'); }
     else if (check) { verdict.pass ? sound.pass() : sound.fail(); setOut(verdict.pass || !verdict.details.length ? 'print' : 'files'); }
     else { if (res.code !== 0) sound.fail(); setOut('print'); }
     if (innerWidth <= 760) $('.mtabs [data-m=code]').click();
+  }
+  // first pass of a question: a short burst of paper confetti and the running total
+  function celebrate() {
+    const done = Object.values(store.progress()).filter(x => x.pass).length, all = Object.keys(P).length;
+    setTimeout(() => toast(done === all ? 'Every question passed. Well done!' : 'First pass on ' + label(id) + '. ' + done + ' of ' + all + ' done.'), 400);
+    if (reduced()) return;
+    const c = document.createElement('div'); c.className = 'confetti'; c.setAttribute('aria-hidden', 'true');
+    const cols = ['var(--accent)', 'var(--card)', 'var(--good)', 'var(--syn-type)', 'var(--warn)'];
+    c.innerHTML = Array.from({ length: 46 }, (_, i) => `<i style="--x:${(Math.random() * 2 - 1) * 46}vw;--y:${-30 - Math.random() * 45}vh;--r:${Math.random() * 720 - 360}deg;--d:${Math.random() * 160}ms;left:${40 + Math.random() * 20}%;background:${cols[i % cols.length]}"></i>`).join('');
+    document.body.appendChild(c); setTimeout(() => c.remove(), 1900);
   }
   // the output matched: now make sure the code itself answers the question
   async function deeper(sid, sp, code, res, v) {
@@ -563,7 +574,7 @@ export function mountBench(root, startId) {
       setTimeout(() => toast('Opened a shared program. Press Run.'), 300);
     }
     renderList(); infoTabs(); renderInputs(); printPaper(null); renderFiles(null); renderBuild(null);
-    if (outTab === 'deck') renderDeck();
+    if (outTab === 'graph') renderDeck();
     const cur = $('#b-list [aria-current]'); cur && cur.scrollIntoView({ block: 'nearest' });
   }
   codeSize(0);

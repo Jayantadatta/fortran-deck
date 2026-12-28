@@ -79,7 +79,7 @@ function home() {
       <div class="sec-head"><h2 id="run-h">One run, three machines</h2><p>Your code goes to gfortran 14 on Compiler Explorer and comes back with its screen output and every file it wrote.</p></div>
       <div class="run3">
         <article class="step"><span class="n">F9</span><h3>Punch</h3><p class="say">Type in an editor that knows Fortran and marks each compiler error on its line.</p><div class="vis"><pre class="mini">${esc(codeLines(sample).slice(0, 9).join('\n'))}</pre></div></article>
-        <article class="step"><span class="n">read</span><h3>Read</h3><p class="say">Each line becomes a card. Open the Deck tab to see your program the way a 1960s reader did.</p><div class="vis" id="card-vis"></div></article>
+        <article class="step"><span class="n">read</span><h3>Read</h3><p class="say">Each line becomes a card, the way a 1960s reader saw it. Then the Graph tab draws any table your program prints.</p><div class="vis" id="card-vis"></div></article>
         <article class="step"><span class="n">print</span><h3>Print</h3><p class="say">Output comes back on printer paper. Check compares it with the sheet and explains any difference.</p><div class="vis" style="background:var(--surface-2)"><div class="paper" style="margin:12px;min-height:0;width:calc(100% - 24px)"><pre>${esc(p.expected[0].content.split('\n').slice(0, 9).join('\n'))}</pre></div></div></article>
       </div>
     </div></section>

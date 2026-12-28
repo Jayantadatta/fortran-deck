@@ -539,3 +539,27 @@ dialog textarea:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .ai-box h3 { display: flex; gap: 8px; align-items: center; font-size: 15px; color: var(--ink); margin-bottom: 8px; }
 .ai-box ul { margin: 0 0 8px; padding-left: 20px; display: grid; gap: 4px; }
 .ai-box .muted { color: var(--ink-3); font-size: 13px; margin-top: 6px; }
+
+/* Graph tab */
+.graph { padding: 12px 4px; }
+.g-top { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; color: var(--ink-3); font: 13px var(--font-mono); cursor: pointer; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: .45; }
+.chip[aria-pressed="true"] { color: var(--ink); background: var(--surface-3); }
+.chip[aria-pressed="true"]::before { opacity: 1; }
+.chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.g-plot svg { display: block; width: 100%; height: auto; max-height: 320px; }
+.g-grid { stroke: var(--line); stroke-width: 1; }
+.g-ax { stroke: var(--ink-3); stroke-width: 1; }
+.g-yl { font: 11px var(--font-mono); fill: var(--ink-3); text-anchor: end; }
+.g-xl { font: 11.5px var(--font-mono); fill: var(--ink-3); }
+.g-line { fill: none; stroke-width: 2.25; stroke-linejoin: round; }
+.g-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: g-draw .9s var(--ease) forwards; }
+@keyframes g-draw { to { stroke-dashoffset: 0; } }
+
+/* first-pass confetti */
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.confetti i { position: absolute; top: 72%; width: 8px; height: 12px; border-radius: 2px; opacity: 0; animation: conf 1.6s var(--d) cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes conf { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--r)); } }
+@media (prefers-reduced-motion: reduce) { .g-draw { animation: none; stroke-dashoffset: 0; } .confetti { display: none; } }
