@@ -239,7 +239,7 @@ textarea:focus-visible, input[type='text']:focus-visible { outline: 2px solid va
 .ed .cm-editor.cm-focused { outline: none; }
 .ed .col72 { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); pointer-events: none; }
 
-.out { border-top: 1px solid var(--line-2); display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--surface-1); }
+.out { position: relative; border-top: 1px solid var(--line-2); display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--surface-1); }
 .tabs { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tabs [role='tab'] { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font-size: 13.5px; cursor: pointer; white-space: nowrap; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
 .tabs [role='tab']:hover { color: var(--ink); background: var(--surface-2); }

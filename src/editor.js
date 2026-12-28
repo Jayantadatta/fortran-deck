@@ -46,19 +46,15 @@ const WORDS = ('program end implicit none integer real character logical complex
   'maxval minval maxloc minloc size int nint real dble float floor ceiling trim adjustl len len_trim random_number random_seed matmul transpose dot_product').split(' ');
 function complete(ctx) {
   const w = ctx.matchBefore(/[a-z_][\w]*/i);
-  if (!w || (w.from === w.to && !ctx.explicit)) return null;
+  if (!w || (w.to - w.from < 2 && !ctx.explicit)) return null;
   return { from: w.from, options: WORDS.map(label => ({ label, type: 'keyword' })), validFor: /^\w*$/ };
 }
 
 export function createEditor(parent, { doc = '', onChange, onRun, onCheck, onSave } = {}) {
   const readOnly = new Compartment();
-  const view = new EditorView({
-    parent,
-    state: EditorState.create({
-      doc,
-      extensions: [
+  const extensions = [
         lineNumbers(), highlightActiveLineGutter(), history(), drawSelection(), rectangularSelection(), indentOnInput(), bracketMatching(), closeBrackets(),
-        highlightActiveLine(), highlightSelectionMatches(), lintGutter(), linter(null), autocompletion({ override: [complete], icons: false }),
+        highlightActiveLine(), highlightSelectionMatches(), lintGutter(), linter(null), autocompletion({ override: [complete], icons: false, selectOnOpen: false }),
         indentUnit.of('    '), StreamLanguage.define(fortran), syntaxHighlighting(highlight), theme, readOnly.of(EditorState.readOnly.of(false)),
         keymap.of([
           { key: 'F9', preventDefault: true, run: () => (onRun && onRun(), true) },
@@ -78,13 +74,13 @@ export function createEditor(parent, { doc = '', onChange, onRun, onCheck, onSav
           },
         }),
         EditorView.contentAttributes.of({ 'aria-label': 'Fortran code editor', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),
-      ],
-    }),
-  });
+  ];
+  const view = new EditorView({ parent, state: EditorState.create({ doc, extensions }) });
   return {
     view,
     get value() { return view.state.doc.toString(); },
     set value(v) { view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: v }, selection: { anchor: 0 } }); view.dispatch(setDiagnostics(view.state, [])); },
+    load(v) { view.setState(EditorState.create({ doc: v, extensions })); },   // a fresh editor: undo cannot reach the previous question
     setReadOnly(on) { view.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(on)) }); },
     focus() { view.focus(); },
     marks(errors) {

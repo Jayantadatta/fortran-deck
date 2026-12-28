@@ -110,8 +110,8 @@ export async function run({ name = 'main.f90', source, files = {}, stdin = '', e
   res.outputs.sort((a, b) => (a.name < b.name ? -1 : 1));
   res.stderr = text(r.stderr) + (r.truncated ? '\n(output was cut short: too long)' : '');
   res.code = r.code;
-  res.timedOut = !!r.timedOut || /timed? ?out|killed|SIGKILL|SIGXCPU/i.test(res.stderr);
-  if (res.timedOut) res.stderr += '\nThe program ran longer than the 10 second limit. Look for a loop that never ends.';
+  res.timedOut = !!r.timedOut || /timed? ?out|killed|SIGKILL|SIGXCPU|SIGXFSZ|file size limit/i.test(res.stderr);
+  if (res.timedOut) res.stderr += '\nThe program ran longer than the 20 second limit. Look for a loop that never ends.';
   const rt = /At line (\d+) of file \S+/.exec(res.stderr), rm = /Fortran runtime error: (.*)/.exec(res.stderr);
   if (rm) res.errors.push({ line: rt ? +rt[1] : 0, col: 1, type: 'runtime', msg: rm[1] });
   res.ms = performance.now() - t0;

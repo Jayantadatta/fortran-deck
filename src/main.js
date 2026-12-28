@@ -77,7 +77,7 @@ function home() {
   <footer class="foot"><div class="wrap">
     <a class="mark" href="#/">${MARK}Fortran Deck</a>
     <nav aria-label="Links"><a href="${REPO}">Source on GitHub</a><a href="${LAB}">Code::Blocks style lab</a><a href="https://godbolt.org">Compiler Explorer</a></nav>
-    <p>Programs compile and run on Compiler Explorer (godbolt.org) with gfortran 14.2. A run stops after about 10 seconds. Saves, progress and drafts stay in this browser; download a backup from the workbench menu to move them.</p>
+    <p>Programs compile and run on Compiler Explorer (godbolt.org) with gfortran 14.2. A run stops after about 20 seconds. Saves, progress and drafts stay in this browser; download a backup from the workbench menu to move them.</p>
   </div></footer>`;
 
   // the 2D card for the Read panel

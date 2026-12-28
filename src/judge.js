@@ -45,7 +45,7 @@ function checkSorted(s, p) {
 export function evaluate(p, info, res) {
   info = info || {};
   if (!res.ok) return { pass: false, level: 'compile', title: 'Not built', summary: 'Fix the build errors first. They are marked in the editor.', details: [] };
-  if (res.timedOut) return { pass: false, level: 'runtime', title: 'Time limit', summary: 'The program did not finish in 10 seconds. A loop never reaches its exit condition.', details: [] };
+  if (res.timedOut) return { pass: false, level: 'runtime', title: 'Time limit', summary: 'The program did not finish in 20 seconds. A loop never reaches its exit condition.', details: [] };
   const outs = {}; for (const o of res.outputs) outs[o.name.toLowerCase()] = o;
   const manual = !!(info.manual || info.random), details = []; let worst = 'exact', nameErr = false;
   const rank = { exact: 0, manual: 0, format: 1, values: 2, other: 2, fail: 3 };

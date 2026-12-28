@@ -2,7 +2,7 @@
 import content from './content.json';
 import { createEditor } from './editor.js';
 import { run, hint } from './compiler.js';
-import { evaluate } from './judge.js';
+import { evaluate, tokEq } from './judge.js';
 import { sound } from './sound.js';
 import { cardCanvas } from './cards.js';
 import { icon } from './icons.js';
@@ -290,7 +290,7 @@ export function mountBench(root, startId) {
         const a = d.mine == null ? [] : d.mine.replace(/\s+$/, '').split('\n'), e = d.exp.replace(/\s+$/, '').split('\n');
         let L = '', R = '';
         for (let i = 0; i < Math.max(a.length, e.length); i++) {
-          const same = a[i] !== undefined && e[i] !== undefined && (a[i].trim().split(/\s+/).join(' ') === e[i].trim().split(/\s+/).join(' ') || d.manual || verdict.pass);
+          const same = a[i] !== undefined && e[i] !== undefined && (tokEq(a[i], e[i]) || d.manual || verdict.pass);
           const cl = same ? '' : a[i] === undefined || e[i] === undefined ? 'miss' : 'bad';
           L += `<div class="dl ${cl}">${esc(a[i] ?? '')}</div>`; R += `<div class="dl ${cl}">${esc(e[i] ?? '')}</div>`;
         }
@@ -330,7 +330,7 @@ export function mountBench(root, startId) {
   }
 
   /* ---------- run and check ---------- */
-  let busy = false;
+  let busy = false, dead = false;
   function setBusy(on, which) {
     busy = on;
     for (const b of ['#b-run', '#b-check']) { $(b).disabled = on; $(b).classList.toggle('busy', on && b === which); }
@@ -344,26 +344,31 @@ export function mountBench(root, startId) {
     if (busy) return;
     sound.unlock();
     const check = kind === 'check';
+    const sid = id, sp = p, code = ed.value, stdin = draft.stdin;
     setBusy(true, check ? '#b-check' : '#b-run');
-    const files = check ? Object.fromEntries(p.inputs.map(f => [f.name, f.content])) : draft.files;
+    const files = check ? Object.fromEntries(sp.inputs.map(f => [f.name, f.content])) : { ...draft.files };
     let res;
     try {
-      res = await run({ name: p ? p.source : 'main.f90', source: ed.value, files, stdin: check ? '' : draft.stdin, expected: p ? p.expected.map(e => e.name) : [] });
+      res = await run({ name: sp ? sp.source : 'main.f90', source: code, files, stdin: check ? '' : stdin, expected: sp ? sp.expected.map(e => e.name) : [] });
     } catch (err) {
+      if (dead) return;
       setBusy(false); sound.error(); toast(err.message);
+      if (sid !== id) return;
       $('.pane[data-o=print]').innerHTML = `<p class="empty">${esc(err.message)}</p>`; setOut('print');
       return;
     }
+    if (dead) return;
     setBusy(false);
-    last = res; deckFor = '';
     res.errors.forEach(e => { e.hint = hint(e.msg); });
-    ed.marks(res.errors);
-    verdict = check ? evaluate(p, Q[id], res) : null;
+    const v = check ? evaluate(sp, Q[sid], res) : null;
     if (check) {
-      store.mark(id, verdict.pass);
-      store.addSave(id, { label: 'Check: ' + verdict.title, code: ed.value, stdin: draft.stdin, verdict: { pass: verdict.pass, title: verdict.title }, auto: true });
-      renderList(); infoTabs();
+      store.mark(sid, v.pass);
+      store.addSave(sid, { label: 'Check: ' + v.title, code, stdin, verdict: { pass: v.pass, title: v.title }, auto: true });
     }
+    if (sid !== id) { renderList(); toast((check ? 'Check' : 'Run') + ' of ' + (sp ? label(sid) : 'the playground') + ' finished: ' + (v ? v.title : res.ok ? 'done' : 'not built') + '. It is in that question\'s Saves.'); return; }
+    last = res; deckFor = ''; verdict = v;
+    ed.marks(res.errors);
+    if (check) { renderList(); infoTabs(); }
     printPaper(res); renderFiles(res); renderBuild(res);
     if (!res.ok) { sound.error(); setOut('build'); }
     else if (check) { verdict.pass ? sound.pass() : sound.fail(); setOut(verdict.pass || !verdict.details.length ? 'print' : 'files'); }
@@ -424,7 +429,7 @@ export function mountBench(root, startId) {
     if (!(nid === 'play' || P[nid])) nid = 'play';
     if (id && draft) store.set(draftKey(id), draft);
     id = nid; p = P[id] || null; draft = loadDraft(id); last = null; verdict = null; deckFor = '';
-    ed.value = draft.code;
+    ed.load(draft.code);
     $('#b-qid').textContent = p ? label(id) : '';
     $('#b-title').textContent = p ? Q[id].t : 'Playground';
     document.title = (p ? label(id) + ' ' + Q[id].t : 'Playground') + ': Fortran Deck';
@@ -436,7 +441,7 @@ export function mountBench(root, startId) {
     const cur = $('#b-list [aria-current]'); cur && cur.scrollIntoView({ block: 'nearest' });
   }
   open(startId);
-  return { open, destroy() { document.removeEventListener('keydown', onKey); if (id && draft) store.set(draftKey(id), draft); } };
+  return { open, destroy() { dead = true; document.removeEventListener('keydown', onKey); if (id && draft) store.set(draftKey(id), draft); } };
 }
 
 export const MARK = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 5h21a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10z" fill="var(--card)"/><g fill="var(--bg)"><rect x="8" y="9" width="2" height="4"/><rect x="13" y="15" width="2" height="4"/><rect x="18" y="9" width="2" height="4"/><rect x="18" y="20" width="2" height="4"/><rect x="23" y="15" width="2" height="4"/></g><rect x="27" y="5" width="3" height="22" fill="var(--accent)"/></svg>`;
