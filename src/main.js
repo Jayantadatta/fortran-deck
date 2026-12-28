@@ -15,19 +15,22 @@ let bench = null, deck = null;
 
 const codeLines = id => P[id].solution.split('\n').map(l => l.replace(/\s+$/, '')).filter(l => l.trim() && !/^\s*!/.test(l));
 
-// hero: a bisection loop typed onto the page, coloured like the editor
+// hero: a Mandelbrot loop typed onto the page, coloured like the editor
 const K = t => `<span class="k">${t}</span>`, N = t => `<span class="n">${t}</span>`, F = t => `<span class="f">${t}</span>`, C = t => `<span class="c">${t}</span>`, S = t => `<span class="s">${t}</span>`;
 const HERO_CODE = [
-  C('! bisection: halve [a, b] each step'),
-  `${K('do while')} (${F('abs')}(b - a) > ${N('1.0d-4')})`,
-  `   p = (a + b) / ${N('2.0d0')}`,
-  `   ${K('if')} (${F('f')}(a) * ${F('f')}(p) < ${N('0.0d0')}) ${K('then')}`,
-  `      b = p`,
-  `   ${K('else')}`,
-  `      a = p`,
-  `   ${K('end if')}`,
+  C('! Mandelbrot set: z = z**2 + c'),
+  `${K('do')} j = ${N('12')}, ${N('-12')}, ${N('-1')}`,
+  `   ${K('do')} i = ${N('-39')}, ${N('20')}`,
+  `      c = ${F('cmplx')}(i/${N('20.0')}, j/${N('10.0')})`,
+  `      z = ${N('0')}`,
+  `      ${K('do')} k = ${N('1')}, ${N('50')}`,
+  `         z = z**${N('2')} + c`,
+  `         ${K('if')} (${F('abs')}(z) > ${N('2')}) ${K('exit')}`,
+  `      ${K('end do')}`,
+  `      row(i+${N('40')}:i+${N('40')}) = ${F('merge')}(${S("'#'")}, ${S("' '")}, k > ${N('50')})`,
+  `   ${K('end do')}`,
+  `   ${K('print')} ${S("'(a)'")}, row`,
   `${K('end do')}`,
-  `${K('print')} *, ${S("'root ='")}, p   ${C('! 2.706528')}`,
 ].map(l => `<span class="l">${l}</span>`).join('');
 
 // types the hero code one character at a time; the full code is already in the page without scripting
@@ -62,9 +65,9 @@ function home() {
     <a class="mark" href="#/">${MARK}Fortran Deck</a>
     <nav class="nav-links" aria-label="Main">
       <a href="#questions" class="hide-s">Questions</a>
-      <a href="#inside" class="hide-s">What's inside</a><a href="#/play" class="hide-s">Playground</a>
+      <a href="#inside" class="hide-s">What's inside</a><a href="#/play" class="hide-s">Playground</a><a href="#limits" class="btn ghost icon" aria-label="Limits" title="Limits">${icon('Gauge')}</a>
       <button class="btn ghost icon" id="h-sound" aria-label="Sound" aria-pressed="${sound.on}">${icon(sound.on ? 'Volume2' : 'VolumeX')}</button>
-      <a class="btn primary" href="#/q/${firstOpen}">Practice questions</a>
+      <a class="btn primary" href="#/q/${firstOpen}"><span class="hide-s">Practice questions</span><span class="show-s">Practice</span></a>
     </nav>
   </div></header>
   <main id="main">
@@ -80,7 +83,7 @@ function home() {
         ${started ? `<div class="progress" aria-label="Your progress"><span class="bar-t"><i style="width:${Math.round(passed / total * 100)}%"></i></span><span>${passed} of ${total} passed</span></div>` : ''}
       </div>
       <div class="deck-stage" id="deck" role="img" aria-label="A deck of punch cards holding the first lines of the solution to question 7.1. Each hole spells one character."></div>
-      <pre class="hero-code" aria-label="A bisection loop in Fortran">${HERO_CODE}</pre>
+      <pre class="hero-code" aria-label="Fortran code that draws the Mandelbrot set">${HERO_CODE}</pre>
     </div></section>
 
     <section class="sec" id="inside" aria-labelledby="in-h"><div class="wrap">
@@ -169,6 +172,16 @@ print *, sum(c), maxval(c)</pre></div><figcaption><b>Now:</b> one line multiplie
         <div><span class="k"><kbd>Ctrl</kbd><kbd>F</kbd></span>Find</div>
         <div><span class="k"><kbd>Tab</kbd></span>Indent</div>
       </div>
+    </div></section>
+
+    <section class="sec" id="limits" aria-labelledby="l-h"><div class="wrap">
+      <div class="sec-head"><h2 id="l-h">Limits</h2><p>Everything here is free, so a few things are shared or kept small.</p></div>
+      <ul class="limits">
+        <li>${icon('Sparkles', 18)}<div><b>AI review</b><p>A daily allowance shared by everyone, which resets at 2 pm Bangladesh time, and 20 reviews an hour per person. Add your own free key to keep going. Run and Check never need it.</p></div></li>
+        <li>${icon('Cpu', 18)}<div><b>Compiler</b><p>Runs on Compiler Explorer, a free public service. If it says busy, wait a few seconds and try again. A run stops after about 20 seconds.</p></div></li>
+        <li>${icon('Save', 18)}<div><b>Your work</b><p>Kept only in this browser. Clearing browser data deletes it, so download a backup from the workbench menu.</p></div></li>
+        <li>${icon('ClipboardCheck', 18)}<div><b>Check</b><p>Compares your output and the parts of your code with the question. AI advice can be wrong; Check decides pass or fail.</p></div></li>
+      </ul>
     </div></section>
   </main>
   <footer class="foot"><div class="wrap">
