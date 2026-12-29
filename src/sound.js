@@ -53,17 +53,21 @@ export const sound = {
   key(kind = 'char') {
     if (!ready()) return;
     const t = ctx.currentTime; if (t - lastKey < 0.018) return; lastKey = t;
-    const v = 0.92 + Math.random() * 0.16, big = kind === 'enter' || kind === 'space';
-    const thock = (at, f, g) => { tone(at, f, 0.045, g, 'sine', 0.55); noise(at, 0.03, 1100 * v, 0.9, g * 1.6, 'lowpass'); };
-    // press: the switch click
-    noise(t, 0.012, (big ? 3600 : 5200) * v, 1.4, big ? 0.26 : 0.3, 'highpass');
-    // bottom-out
-    thock(t + 0.006, (big ? 120 : kind === 'back' ? 230 : 190) * v, big ? 0.2 : 0.13);
-    if (big) noise(t + 0.02, 0.018, 2400 * v, 3, 0.07);          // stabilizer rattle
-    // release, a little later and quieter
-    const up = t + (big ? 0.085 : 0.065) + Math.random() * 0.02;
-    noise(up, 0.01, 4200 * v, 1.6, big ? 0.12 : 0.1, 'highpass');
-    tone(up, (big ? 160 : 260) * v, 0.025, 0.04, 'sine', 0.7);
+    const L = 2.3;                                                  // overall key loudness
+    const v = 0.93 + Math.random() * 0.14, big = kind === 'enter' || kind === 'space', back = kind === 'back';
+    // press: soft switch click (rounded, not harsh)
+    noise(t, 0.014, (big ? 3000 : 4200) * v, 1.1, (big ? 0.12 : 0.14) * L, 'highpass');
+    // bottom-out thock: keycap hitting the plate
+    const f0 = (big ? 115 : back ? 210 : 175) * v, at = t + 0.005;
+    tone(at, f0, big ? 0.07 : 0.055, (big ? 0.16 : 0.11) * L, 'sine', 0.5);
+    noise(at, big ? 0.045 : 0.035, 900 * v, 0.8, (big ? 0.2 : 0.15) * L, 'lowpass');
+    // hollow plastic body of the case
+    noise(at, 0.03, (big ? 1200 : 1700) * v, 5, (big ? 0.08 : 0.07) * L);
+    if (big) noise(t + 0.022, 0.02, 2200 * v, 3, 0.05 * L);         // stabilizer rattle
+    // release: keycap springing back, softer
+    const up = t + (big ? 0.09 : 0.07) + Math.random() * 0.02;
+    noise(up, 0.012, 3400 * v, 1.3, 0.06 * L, 'highpass');
+    tone(up, (big ? 150 : 240) * v, 0.03, 0.035 * L, 'sine', 0.7);
   },
   click() { if (!ready()) return; const t = ctx.currentTime; noise(t, 0.03, 2600, 4, 0.22); tone(t, 520, 0.05, 0.05, 'triangle'); },
   // the card reader riffling through the deck: one tick per card
