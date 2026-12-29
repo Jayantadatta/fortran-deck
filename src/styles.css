@@ -629,3 +629,10 @@ dialog textarea:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .stars button:active svg { transform: scale(.9); }
 .stars button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .rate-avg { font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* phones and tablets draw their own text selection, tinted by the caret colour: make both yellow there */
+@media (pointer: coarse) {
+  .ed .cm-editor .cm-content { caret-color: var(--sel-bg); }
+  .ed .cm-editor .cm-line::selection, .ed .cm-editor .cm-line ::selection,
+  .ed .cm-editor .cm-content :focus::selection, .ed .cm-editor .cm-content :focus ::selection { background-color: rgba(242, 212, 61, 0.45) !important; }
+}

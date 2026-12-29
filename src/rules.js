@@ -18,7 +18,8 @@ export const RULES = {
   a4q4: [SUB], a4q5: [REC], a4q7: [REC], a4q8: [REC], a4q9: [REC], a4q11: [REC],
   a5q1: [FUNC],
 };
-export const NEEDS_FILE = new Set(['a1q1', 'a1q5', 'a6q2', 'a6q3', 'a6q4', 'a7q1']);
+// only questions whose own text says to read the data from a file; elsewhere the data may be typed into the code
+export const NEEDS_FILE = new Set(['a1q1']);
 
 // code without comments (keeps strings)
 export function stripComments(code) {

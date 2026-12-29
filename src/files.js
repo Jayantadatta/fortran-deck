@@ -90,20 +90,29 @@ export function resolveInputs(code, given) {
  * Returns { [expectedName]: { name, content, renamed, screen } | null }.
  */
 export function matchOutputs(expected, outputs, stdout, score) {
-  const left = outputs.slice(), res = {};
+  const left = outputs.filter(o => o.content.trim()), res = {};
+  let screen = String(stdout || '').trim() ? { name: 'the screen', content: stdout, screen: true } : null;
+  const take = (e, o) => {
+    if (o.screen) screen = null; else left.splice(left.indexOf(o), 1);
+    res[e.name] = { ...o, renamed: !!o.screen || o.name.toLowerCase() !== e.name.toLowerCase(), screen: !!o.screen };
+  };
+  // 1. a file with the sheet's name that holds the right answers
   for (const e of expected) {
-    const i = left.findIndex(o => o.name.toLowerCase() === e.name.toLowerCase());
-    if (i >= 0) { res[e.name] = { ...left[i], renamed: false, screen: false }; left.splice(i, 1); }
+    const o = left.find(x => x.name.toLowerCase() === e.name.toLowerCase());
+    if (o && score(o.content, e.content) < Infinity) take(e, o);
   }
+  // 2. any other file, or the screen, whose content answers it best (empty files never count)
   for (const e of expected) {
     if (res[e.name]) continue;
-    let best = -1, bs = Infinity;
-    left.forEach((o, i) => { const s = score(o.content, e.content); if (s < bs) { bs = s; best = i; } });
-    if (best < 0 && left.length && expected.filter(x => !res[x.name]).length === 1 && left.length === 1) best = 0;
-    if (best >= 0) { res[e.name] = { ...left[best], renamed: true, screen: false }; left.splice(best, 1); continue; }
-    res[e.name] = null;
+    let best = null, bs = Infinity;
+    for (const o of [...left, ...(screen ? [screen] : [])]) { const s = score(o.content, e.content); if (s < bs) { bs = s; best = o; } }
+    if (best) take(e, best);
   }
-  const missing = expected.filter(e => !res[e.name]);
-  if (missing.length === 1 && String(stdout || '').trim()) res[missing[0].name] = { name: 'the screen', content: stdout, renamed: true, screen: true };
+  // 3. nothing matched: compare with the same-named file, else the only thing written, so the diff shows what is wrong
+  for (const e of expected) {
+    if (res[e.name]) continue;
+    const o = left.find(x => x.name.toLowerCase() === e.name.toLowerCase()) || (expected.filter(x => !res[x.name]).length === 1 && (left.length === 1 ? left[0] : !left.length ? screen : null));
+    if (o) take(e, o); else res[e.name] = null;
+  }
   return res;
 }

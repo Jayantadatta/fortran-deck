@@ -10,7 +10,7 @@ import * as store from './store.js';
 import { esc, $, $$, toast, ask, when, reduced } from './ui.js';
 import { learnHtml } from './learn.js';
 import { EXAMPLES, shareUrl, readShared } from './examples.js';
-import { codeIssues, readsFile, hiddenOk } from './rules.js';
+import { codeIssues, readsFile, hiddenOk, NEEDS_FILE } from './rules.js';
 import HIDDEN from './hidden.json';
 import { buildPrompt, callGemini } from './ai-prompt.js';
 import { renderGraph } from './graph.js';
@@ -189,7 +189,7 @@ export function mountBench(root, startId) {
     const box = $('#b-info'), q = p && Q[id], x = p && X[id];
     box.scrollTop = 0;
     if (infoTab === 'q') {
-      box.innerHTML = `<div class="doc"><h2>${esc(q.t)}</h2><div class="topic">${esc(q.topic || '')}</div>${q.h}
+      box.innerHTML = `<div class="doc"><h2>${esc(q.t)}</h2><div class="topic">${esc(q.topic || '')}</div>${NEEDS_FILE.has(id) ? q.h : q.h.replace(/Input file:/g, 'Data file (optional: you may also put the data in your code):')}
         <div class="files-need"><div>Reads ${p.inputs.map(f => `<span>${esc(f.name)}</span>`).join(', ') || 'no files'}</div><div>Writes ${p.expected.map(f => `<span>${esc(f.name)}</span>`).join(', ')}</div><div class="muted">These are the sheet's names. Here any file name works; in the exam, use these.</div></div>
         <div class="reveal-sol"><button class="btn sm" data-act="solution">${icon('Eye', 14)}Load the sheet's solution</button></div></div>`;
     } else if (infoTab === 'logic') {
@@ -259,7 +259,7 @@ export function mountBench(root, startId) {
     const names = Object.keys(draft.files);
     const kb = readsKeyboard(ed.value), opened = p ? resolveInputs(ed.value, Object.fromEntries(p.inputs.map(f => [f.name, f.content]))).aliases : [];
     box.innerHTML = `<div class="files">
-      ${p && p.inputs.length ? `<p class="in-note">${icon('Info', 14)}<span>The question's data file is already beside your program. Open it under <b>any name</b> you like, for example <code>open(10, file='${esc(opened[0] ? opened[0].name : 'data.txt')}')</code> or the sheet's own name, and it gets this data${opened.length ? ` (your code opens <b>${opened.map(a => esc(a.name)).join(', ')}</b>)` : ''}. Output files can have any name too.</span></p>` : ''}
+      ${p && p.inputs.length ? `<p class="in-note">${icon('Info', 14)}<span>The question's data file is already beside your program. Open it under <b>any name</b> you like, for example <code>open(10, file='${esc(opened[0] ? opened[0].name : 'data.txt')}')</code> or the sheet's own name, and it gets this data${opened.length ? ` (your code opens <b>${opened.map(a => esc(a.name)).join(', ')}</b>)` : ''}.${NEEDS_FILE.has(id) ? ' This question asks you to read it from a file.' : ' You may also put the data straight into your code.'} Output can go to any file name or the screen.</span></p>` : ''}
       ${kb || !p ? `<div class="fbox"><header><b>Typed input</b><span class="grow"></span><span class="muted">${kb ? 'your code reads from the keyboard' : 'only for read(*,*)'}</span></header><label class="sr" for="b-stdin">Typed input</label><textarea id="b-stdin" spellcheck="false" placeholder="What you would type in the black window when the program waits, one answer per line. Example:\n5\n1 2 3 4 5">${esc(draft.stdin || '')}</textarea></div>` : ''}
       ${names.map(n => `<div class="fbox"><header><b>${esc(n)}</b><span class="grow"></span>${p && p.inputs.find(f => f.name === n) ? `<button class="btn ghost sm" data-rf="${esc(n)}">${icon('RotateCcw', 14)}Reset</button>` : `<button class="btn ghost sm" data-df="${esc(n)}">${icon('Trash2', 14)}Remove</button>`}</header><label class="sr" for="f-${esc(n)}">${esc(n)}</label><textarea id="f-${esc(n)}" data-f="${esc(n)}" spellcheck="false">${esc(draft.files[n])}</textarea></div>`).join('')}
       <div><button class="btn sm" data-af>${icon('Upload', 14)}Add my own data file</button>${p ? '<p class="muted" style="font-size:13px;margin-top:10px">Run uses the files here (you may edit them). Check always uses the question\'s own data.</p>' : ''}</div></div>`;

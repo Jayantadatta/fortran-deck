@@ -159,6 +159,38 @@ contains
 end program`, false],
   ['a6q2 data opened as w.dat, answers on the screen', 'a6q2', P.a6q2.solution.replace("open(10, file='in_a6q2.txt')", "open(3, file='w.dat')").replace(/read\(10,/g, 'read(3,').replace("open(20, file='out_a6q2.txt')", '').replace(/write\(20,/g, 'write(*,'), true],
   ['a6q2 sheet solution still passes', 'a6q2', P.a6q2.solution, true],
+  ['a7q1 data in the code, print* to the screen, starter file left empty', 'a7q1', `program a7q1
+    implicit none
+    real :: a(3,4), m, x(3)
+    integer :: s, i, j, k
+    open(10, file='in7q1.txt')
+    open(20, file='out7q1.txt')
+    do s = 1, 3
+      if (s == 1) a = reshape([2.,4.,1., -1.,1.,2., 3.,6.,-1., 9.,18.,2.], [3,4])
+      if (s == 2) a = reshape([3.,6.,9., 1.,2.,3., -2.,-4.,-6., 7.,14.,21.], [3,4])
+      if (s == 3) a = reshape([2.,4.,6., 1.,2.,3., 1.,2.,3., 6.,12.,15.], [3,4])
+      do k = 1, 2
+        if (abs(a(k,k)) < 1.e-6) cycle
+        do i = k+1, 3
+          m = a(i,k)/a(k,k)
+          a(i,:) = a(i,:) - m*a(k,:)
+        enddo
+      enddo
+      print*, 'System', s
+      if(maxval(abs(a(3,1:3)))<1.e-6)then
+        if(abs(a(3,4))<1.e-6)then
+          print*,'Infinite solutions'
+        else
+          print*,'No solution'
+        endif
+      else
+        x(3) = a(3,4)/a(3,3)
+        x(2) = (a(2,4) - a(2,3)*x(3))/a(2,2)
+        x(1) = (a(1,4) - a(1,2)*x(2) - a(1,3)*x(3))/a(1,1)
+        print*, 'Unique solution', x
+      endif
+    end do
+  end program`, true],
 ];
 for (const [name, id, code, want, stdin] of tests) {
   try { const r = await check(id, code, stdin || ''); ok(name, r.v.pass === want, show(r)); }
