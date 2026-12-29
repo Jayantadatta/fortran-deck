@@ -15,7 +15,7 @@ import HIDDEN from './hidden.json';
 import { buildPrompt, callGemini } from './ai-prompt.js';
 import { renderGraph } from './graph.js';
 import { forgetUsage } from './usage.js';
-import { resolveInputs } from './files.js';
+import { resolveInputs, opens } from './files.js';
 
 const P = Object.fromEntries(content.problems.map(p => [p.id, p]));
 const Q = content.questions, X = content.explain;
@@ -254,6 +254,22 @@ export function mountBench(root, startId) {
   }
 
   /* ---------- input pane ---------- */
+  // show the question's data file under the name the code opens (like renaming the file beside the program)
+  const sheetName = n => (draft.orig && draft.orig[n]) || n;
+  function syncNames() {
+    if (!p) return false;
+    const { aliases } = resolveInputs(ed.value, draft.files), opened = new Set(opens(ed.value).map(o => o.name));
+    let changed = false;
+    for (const { name, from } of aliases) {
+      if (opened.has(from) || !(from in draft.files)) continue;
+      draft.files = Object.fromEntries(Object.entries(draft.files).map(([k, v]) => [k === from ? name : k, v]));
+      draft.orig = draft.orig || {};
+      draft.orig[name] = sheetName(from); delete draft.orig[from];
+      changed = true;
+    }
+    if (changed) persist();
+    return changed;
+  }
   function renderInputs() {
     const box = $('.pane[data-o=input]');
     const names = Object.keys(draft.files);
@@ -261,7 +277,7 @@ export function mountBench(root, startId) {
     box.innerHTML = `<div class="files">
       ${p && p.inputs.length ? `<p class="in-note">${icon('Info', 14)}<span>The question's data file is already beside your program. Open it under <b>any name</b> you like, for example <code>open(10, file='${esc(opened[0] ? opened[0].name : 'data.txt')}')</code> or the sheet's own name, and it gets this data${opened.length ? ` (your code opens <b>${opened.map(a => esc(a.name)).join(', ')}</b>)` : ''}.${NEEDS_FILE.has(id) ? ' This question asks you to read it from a file.' : ' You may also put the data straight into your code.'} Output can go to any file name or the screen.</span></p>` : ''}
       ${kb || !p ? `<div class="fbox"><header><b>Typed input</b><span class="grow"></span><span class="muted">${kb ? 'your code reads from the keyboard' : 'only for read(*,*)'}</span></header><label class="sr" for="b-stdin">Typed input</label><textarea id="b-stdin" spellcheck="false" placeholder="What you would type in the black window when the program waits, one answer per line. Example:\n5\n1 2 3 4 5">${esc(draft.stdin || '')}</textarea></div>` : ''}
-      ${names.map(n => `<div class="fbox"><header><b>${esc(n)}</b><span class="grow"></span>${p && p.inputs.find(f => f.name === n) ? `<button class="btn ghost sm" data-rf="${esc(n)}">${icon('RotateCcw', 14)}Reset</button>` : `<button class="btn ghost sm" data-df="${esc(n)}">${icon('Trash2', 14)}Remove</button>`}</header><label class="sr" for="f-${esc(n)}">${esc(n)}</label><textarea id="f-${esc(n)}" data-f="${esc(n)}" spellcheck="false">${esc(draft.files[n])}</textarea></div>`).join('')}
+      ${names.map(n => `<div class="fbox"><header><b>${esc(n)}</b><span class="grow"></span>${sheetName(n) !== n ? `<span class="muted">sheet: ${esc(sheetName(n))}</span>` : ''}${p && p.inputs.find(f => f.name === sheetName(n)) ? `<button class="btn ghost sm" data-rf="${esc(n)}">${icon('RotateCcw', 14)}Reset</button>` : `<button class="btn ghost sm" data-df="${esc(n)}">${icon('Trash2', 14)}Remove</button>`}</header><label class="sr" for="f-${esc(n)}">${esc(n)}</label><textarea id="f-${esc(n)}" data-f="${esc(n)}" spellcheck="false">${esc(draft.files[n])}</textarea></div>`).join('')}
       <div><button class="btn sm" data-af>${icon('Upload', 14)}Add my own data file</button>${p ? '<p class="muted" style="font-size:13px;margin-top:10px">Run uses the files here (you may edit them). Check always uses the question\'s own data.</p>' : ''}</div></div>`;
   }
   $('.pane[data-o=input]').addEventListener('input', e => {
@@ -271,7 +287,7 @@ export function mountBench(root, startId) {
   });
   $('.pane[data-o=input]').addEventListener('click', async e => {
     const r = e.target.closest('[data-rf]'), d = e.target.closest('[data-df]'), a = e.target.closest('[data-af]');
-    if (r) { draft.files[r.dataset.rf] = p.inputs.find(f => f.name === r.dataset.rf).content; persist(); renderInputs(); toast('Input file reset'); }
+    if (r) { draft.files[r.dataset.rf] = p.inputs.find(f => f.name === sheetName(r.dataset.rf)).content; persist(); renderInputs(); toast('Input file reset'); }
     if (d) { delete draft.files[d.dataset.df]; persist(); renderInputs(); }
     if (a) {
       const n = await ask({ title: 'Add my own data file', text: 'Give it the same name your program opens, for example data.txt.', input: 'data.txt', ok: 'Add' });
@@ -406,6 +422,7 @@ export function mountBench(root, startId) {
     }
     const sid = id, sp = p, code = ed.value, stdin = draft.stdin;
     setBusy(true, check ? '#b-check' : '#b-run');
+    if (syncNames()) { renderInputs(); toast('Data file renamed to ' + Object.keys(draft.files).filter(n => sheetName(n) !== n).join(', ') + ', as your code opens it'); }
     // the question's data is given under whatever name the code opens (like files beside the program in Code::Blocks)
     const { files, aliases } = resolveInputs(code, check ? Object.fromEntries(sp.inputs.map(f => [f.name, f.content])) : { ...draft.files });
     const kbd = readsKeyboard(code) ? stdin : '';
