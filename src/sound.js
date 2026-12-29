@@ -48,14 +48,22 @@ export const sound = {
   set(on) { enabled = on; localStorage.setItem('deck:sound', on ? 'on' : 'off'); if (on) { ready(); this.click(); } listeners.forEach(f => f(on)); },
   onChange(f) { listeners.add(f); },
   unlock() { if (enabled) init() && ctx.state === 'suspended' && ctx.resume(); },
-  // a soft keypunch key; Enter and Backspace sound different
+  // a mechanical keyboard key: sharp click on the way down, a low thock at the bottom, a softer clack on release.
+  // Space and Enter are bigger keys (deeper, with a little stabilizer rattle); Backspace is a lighter tap.
   key(kind = 'char') {
     if (!ready()) return;
-    const now = ctx.currentTime; if (now - lastKey < 0.025) return; lastKey = now;
-    const v = 0.9 + Math.random() * 0.2;
-    if (kind === 'enter') { noise(now, 0.07, 900, 1.2, 0.32); tone(now, 110, 0.09, 0.12, 'triangle', 0.7); }
-    else if (kind === 'back') noise(now, 0.04, 2400 * v, 2, 0.16);
-    else { noise(now, 0.035, 3200 * v, 3, 0.18); tone(now, 180 * v, 0.03, 0.05, 'square', 0.5); }
+    const t = ctx.currentTime; if (t - lastKey < 0.018) return; lastKey = t;
+    const v = 0.92 + Math.random() * 0.16, big = kind === 'enter' || kind === 'space';
+    const thock = (at, f, g) => { tone(at, f, 0.045, g, 'sine', 0.55); noise(at, 0.03, 1100 * v, 0.9, g * 1.6, 'lowpass'); };
+    // press: the switch click
+    noise(t, 0.012, (big ? 3600 : 5200) * v, 1.4, big ? 0.26 : 0.3, 'highpass');
+    // bottom-out
+    thock(t + 0.006, (big ? 120 : kind === 'back' ? 230 : 190) * v, big ? 0.2 : 0.13);
+    if (big) noise(t + 0.02, 0.018, 2400 * v, 3, 0.07);          // stabilizer rattle
+    // release, a little later and quieter
+    const up = t + (big ? 0.085 : 0.065) + Math.random() * 0.02;
+    noise(up, 0.01, 4200 * v, 1.6, big ? 0.12 : 0.1, 'highpass');
+    tone(up, (big ? 160 : 260) * v, 0.025, 0.04, 'sine', 0.7);
   },
   click() { if (!ready()) return; const t = ctx.currentTime; noise(t, 0.03, 2600, 4, 0.22); tone(t, 520, 0.05, 0.05, 'triangle'); },
   // the card reader riffling through the deck: one tick per card

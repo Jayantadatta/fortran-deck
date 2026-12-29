@@ -99,6 +99,7 @@ function fortranEnter(view) {
   return true;
 }
 
+let lastKeySound = 0;
 export function createEditor(parent, { doc = '', onChange, onRun, onCheck, onSave, onCopy } = {}) {
   let view;
   const readOnly = new Compartment();
@@ -117,6 +118,13 @@ export function createEditor(parent, { doc = '', onChange, onRun, onCheck, onSav
           ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, indentWithTab,
         ]),
         snapClose,
+        EditorView.updateListener.of(u => {
+          if (!u.docChanged || Date.now() - lastKeySound < 120) return;
+          for (const tr of u.transactions) {
+            if (tr.isUserEvent('input.type')) { let ins = ''; tr.changes.iterChanges((a, b, c, d, t) => { ins += t.toString(); }); sound.key(ins.includes('\n') ? 'enter' : ins === ' ' ? 'space' : 'char'); return; }
+            if (tr.isUserEvent('delete')) { sound.key('back'); return; }
+          }
+        }),
         EditorView.updateListener.of(u => { if (u.docChanged && onChange) onChange(u.state.doc.toString()); }),
         EditorView.domEventHandlers({
           copy() {
@@ -126,8 +134,10 @@ export function createEditor(parent, { doc = '', onChange, onRun, onCheck, onSav
             return false;
           },
           keydown(e) {
-            if (e.ctrlKey || e.metaKey || e.altKey) return false;
-            if (e.key === 'Enter') sound.key('enter'); else if (e.key === 'Backspace' || e.key === 'Delete') sound.key('back'); else if (e.key.length === 1) sound.key();
+            if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return false;
+            const k = e.key;
+            if (k === 'Enter') sound.key('enter'); else if (k === ' ') sound.key('space'); else if (k === 'Backspace' || k === 'Delete') sound.key('back'); else if (k.length === 1) sound.key(); else return false;
+            lastKeySound = Date.now();
             return false;
           },
         }),
