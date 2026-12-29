@@ -18,10 +18,10 @@ const theme = EditorView.theme({
   '.cm-gutters': { backgroundColor: 'var(--code-bg)', color: 'var(--code-gutter)', border: 'none' },
   '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--code-ink)' },
   '.cm-activeLine': { backgroundColor: 'var(--code-line)' },
-  // selection: bright yellow, so it is clear how far you have selected or copied
-  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'rgba(242, 212, 61, 0.55) !important' },
-  '.cm-content ::selection': { backgroundColor: 'rgba(242, 212, 61, 0.55) !important', color: 'inherit' },
-  '.cm-selectionMatch': { backgroundColor: 'rgba(242, 212, 61, 0.16)' },
+  // selection: a clear calm blue, so it is plain how far you have selected or copied
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'rgba(96, 144, 214, 0.42) !important' },
+  '.cm-content ::selection': { backgroundColor: 'rgba(96, 144, 214, 0.42) !important', color: 'inherit' },
+  '.cm-selectionMatch': { backgroundColor: 'rgba(96, 144, 214, 0.16)' },
   '.cm-matchingBracket': { backgroundColor: 'var(--code-select)', outline: 'none' },
   '.cm-tooltip': { backgroundColor: 'var(--surface-3)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: '8px' },
   '.cm-tooltip-lint': { fontFamily: 'var(--font-sans)', fontSize: '13px' },
