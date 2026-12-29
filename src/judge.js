@@ -71,7 +71,7 @@ export function evaluate(p, info, res) {
     if (!o) { details.push({ name: e.name, exp: e.content, mine: null }); worst = 'fail'; continue; }
     const lv = level(o.content, e.content);
     details.push({ name: e.name, mineName: o.name, exp: e.content, mine: o.content, manual: manual || lv === 'other' });
-    if (o.renamed) notes.push(o.screen ? `you printed ${e.name} on the screen` : `you named ${e.name} ${o.name}`);
+    if (o.renamed) notes.push(o.screen ? `you printed ${e.name} on the screen` : `you wrote ${e.name} as ${o.name}`);
     if (rank[lv] > rank[worst]) worst = lv;
   }
   const rt = res.code !== 0 ? ' The program also stopped with a runtime error.' : '';
