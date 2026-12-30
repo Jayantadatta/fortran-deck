@@ -71,6 +71,8 @@ function load() {
     const p = newProject('My first project', STARTER);
     s = { projects: { [p.id]: p }, current: p.id, side: 260, panel: 0.36, sideOpen: true, panelOpen: true };
   }
+  // projects made before the rename still greet with the old name
+  for (const p of Object.values(s.projects)) for (const n of p.order) if (typeof p.files[n] === 'string' && p.files[n].startsWith('! Welcome to the Code Room.')) p.files[n] = p.files[n].replace('! Welcome to the Code Room.', '! Welcome to the Playground.');
   // once: bring over code from the old single-file playground, with its saved versions
   if (!s.migrated) {
     s.migrated = true;
