@@ -79,6 +79,7 @@ export function mountBench(root, startId) {
           <button role="menuitem" data-act="share" class="p-only">${icon('Share2')}Copy a share link</button>
           <button role="menuitem" data-act="solution" class="q-only">${icon('Eye')}Load the sheet's solution</button>
           <hr>
+          <button role="menuitem" data-act="dlcode">${icon('Download')}Download this code (.f90)</button>
           <button role="menuitem" data-act="backup">${icon('FileDown')}Download backup of all my work</button>
           <button role="menuitem" data-act="restore">${icon('FileUp')}Load a backup file</button>
           <hr>
@@ -553,6 +554,11 @@ export function mountBench(root, startId) {
       if (!await ask({ title: 'Load the sheet\'s solution?', text: 'Try it yourself first: you learn more from a wrong answer than from a copied one. Your code is saved in Saves first.', ok: 'Load it' })) return;
       store.addSave(id, { label: 'Before loading the solution', code: ed.value, stdin: draft.stdin, auto: true });
       ed.value = p.solution; draft.code = p.solution; persist(); infoTabs(); sound.whoosh(); toast('Solution loaded. Press F8 to check it.');
+    }
+    if (a === 'dlcode') {
+      const n = (p ? id : 'playground') + '.f90', u = document.createElement('a');
+      u.href = URL.createObjectURL(new Blob([ed.value], { type: 'text/plain' })); u.download = n; u.click();
+      setTimeout(() => URL.revokeObjectURL(u.href), 2000); toast('Downloaded ' + n + '. Open it in Code::Blocks.');
     }
     if (a === 'backup') { store.backup(); toast('Backup downloaded'); }
     if (a === 'restore') {

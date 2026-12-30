@@ -115,6 +115,23 @@ function combine(p) {
 const where = (segs, L) => { const s = segs.find(x => L >= x.start && L < x.start + x.n); return s ? { file: s.name, line: L - s.start + 1 } : { file: '', line: 0 }; };
 
 const when = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString(); };
+// a .zip of the project's files (stored, not compressed), so every file downloads in one go
+const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = b => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const hdr = (n, f) => { const v = new DataView(new ArrayBuffer(n)); f(v); return new Uint8Array(v.buffer); };
+  for (const [name, text] of files) {
+    const nm = enc.encode(name), d = enc.encode(text), c = crc32(d);
+    const common = (v, o) => { v.setUint16(o, 20, true); v.setUint16(o + 2, 0x0800, true); v.setUint16(o + 4, 0, true); v.setUint16(o + 6, 0, true); v.setUint16(o + 8, 0x21, true); v.setUint32(o + 10, c, true); v.setUint32(o + 14, d.length, true); v.setUint32(o + 18, d.length, true); v.setUint16(o + 22, nm.length, true); };
+    parts.push(hdr(30, v => { v.setUint32(0, 0x04034b50, true); common(v, 4); }), nm, d);
+    cen.push(hdr(46, v => { v.setUint32(0, 0x02014b50, true); v.setUint16(4, 20, true); common(v, 6); v.setUint32(42, off, true); }), nm);
+    off += 30 + nm.length + d.length;
+  }
+  const size = cen.reduce((s, x) => s + x.length, 0);
+  const end = hdr(22, v => { v.setUint32(0, 0x06054b50, true); v.setUint16(8, files.length, true); v.setUint16(10, files.length, true); v.setUint32(12, size, true); v.setUint32(16, off, true); });
+  return new Blob([...parts, ...cen, end], { type: 'application/zip' });
+}
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const KEYS = [['Tab', '    '], ['(', '(|)'], [')', ')'], ['*', '*'], ['=', ' = '], ['::', ' :: '], ["'", "'|'"], [',', ', '], ['+', ' + '], ['-', ' - '], ['/', '/'], ['**', '**'], ['do', 'do i = 1, |\nend do'], ['print', "print *, |"]];
@@ -254,12 +271,13 @@ export function mountRoom(app) {
           <button class="btn ghost icon sm" id="sf-new" aria-label="New file" title="New file">${icon('FilePlus', 16)}</button>
           <button class="btn ghost icon sm" id="sf-up" aria-label="Upload files" title="Upload files">${icon('Upload', 16)}</button>
           <button class="btn ghost icon sm" id="sf-down" aria-label="Download this file" title="Download this file">${icon('Download', 16)}</button>
+          <button class="btn ghost icon sm" id="sf-zip" aria-label="Download all files as a zip" title="Download all files (.zip)">${icon('FileDown', 16)}</button>
           <button class="btn ghost icon sm" id="sf-share" aria-label="Copy a share link" title="Copy a share link">${icon('Share2', 16)}</button></span></div>
         <ul class="rm-files">${P.order.map(n => `<li class="${n === P.active ? 'on' : ''}"><button class="rm-file" data-open="${esc(n)}">${fileIcon(n)}<span class="nm">${esc(n)}</span>${errs[n] ? `<span class="rm-err">${errs[n]}</span>` : ''}${!isSrc(n) ? '<span class="rm-kind">data</span>' : /^\s*module\b/im.test(P.files[n]) ? '<span class="rm-kind">module</span>' : /^\s*program\b/im.test(P.files[n]) ? '<span class="rm-kind main">main</span>' : ''}</button>
           <span class="fa"><button class="btn ghost icon sm" data-ren="${esc(n)}" aria-label="Rename ${esc(n)}" title="Rename">${icon('Pencil', 14)}</button><button class="btn ghost icon sm" data-del="${esc(n)}" aria-label="Delete ${esc(n)}" title="Delete">${icon('Trash2', 14)}</button></span></li>`).join('')}</ul>
         <p class="rm-tip">All <b>.f90</b> files are compiled together, modules first. Other files, such as <b>.txt</b>, are data your program can open.</p>
         <input type="file" id="sf-file" multiple hidden>`;
-      $('#sf-share').onclick = share; $('#sf-new').onclick = newFile; $('#sf-up').onclick = () => $('#sf-file').click(); $('#sf-down').onclick = downloadFile;
+      $('#sf-share').onclick = share; $('#sf-zip').onclick = downloadAll; $('#sf-new').onclick = newFile; $('#sf-up').onclick = () => $('#sf-file').click(); $('#sf-down').onclick = downloadFile;
       $('#sf-file').onchange = e => upload(e.target.files);
     } else if (sideTab === 'projects') {
       const list = Object.values(S.projects).sort((a, b) => b.at - a.at);
@@ -317,11 +335,18 @@ export function mountRoom(app) {
     closeTab(n); delete P.files[n]; P.order = P.order.filter(x => x !== n);
     drawSide(); save(); sound.click();
   }
+  function saveBlob(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
   function downloadFile() {
     if (!P.active) return;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([P.files[P.active]], { type: 'text/plain' }));
-    a.download = P.active; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    saveBlob(new Blob([P.files[P.active]], { type: 'text/plain' }), P.active); toast('Downloaded ' + P.active);
+  }
+  function downloadAll() {
+    if (P.order.length === 1) return downloadFile();
+    const name = (P.name.replace(/[^\w.\-]+/g, '-').replace(/^-+|-+$/g, '') || 'project') + '.zip';
+    saveBlob(zip(P.order.map(n => [n, P.files[n]])), name); toast(`Downloaded ${name} with ${P.order.length} files`);
   }
   async function upload(list) {
     let n = 0;
@@ -407,6 +432,7 @@ export function mountRoom(app) {
     const c = combine(P);
     if (!c.text.trim()) return toast('There is no .f90 file to share');
     const url = shareUrl(c.text, P.stdin);
+    if (url.length > 8000) return toast('This program is too long for a link. Download it instead.');
     const data = P.order.some(n => !isSrc(n));
     try {
       if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'My Fortran program', url });
@@ -523,7 +549,7 @@ export function mountRoom(app) {
     ['Save a version', '', saveVersion], ['Show saved versions', '', () => { sideTab = 'saves'; toggleSide(true); drawSide(); }],
     ['Copy a share link', '', share], ['Show the graph', '', () => setPanel('graph')],
     ['Open the cheat sheet', '', () => { sideTab = 'sheet'; toggleSide(true); drawSide(); }],
-    ['Upload files', '', () => { sideTab = 'files'; drawSide(); $('#sf-file').click(); }], ['Download this file', '', downloadFile],
+    ['Upload files', '', () => { sideTab = 'files'; drawSide(); $('#sf-file').click(); }], ['Download this file', '', downloadFile], ['Download all files (.zip)', '', downloadAll],
     ['Toggle file sidebar', 'Ctrl+B', () => toggleSide()], ['Toggle terminal', 'Ctrl+J', () => togglePanel()],
     ['Bigger code text', '', () => codeSize(1)], ['Smaller code text', '', () => codeSize(-1)],
     ['Show keyboard input', '', () => setPanel('input')], ['Show problems', '', () => setPanel('prob')], ['Clear terminal', '', () => term('')],

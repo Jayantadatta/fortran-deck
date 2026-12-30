@@ -140,9 +140,9 @@ function home() {
           <ul>
             <li>${icon('Play', 16)}Nine programs ready to run: a fractal, dice, pi, primes</li>
             <li>${icon('Files', 16)}Many files in one program: modules, data, your main code</li>
-            <li>${icon('Terminal', 16)}A terminal with the exact gfortran command, and errors that jump to their line</li>
+            <li>${icon('Terminal', 16)}A terminal with the exact gfortran command, and clickable errors</li>
             <li>${icon('ChartLine', 16)}A graph of any table your program prints</li>
-            <li>${icon('Share2', 16)}Share links, saved versions and a cheat sheet beside the code</li>
+            <li>${icon('Share2', 16)}Share links, saved versions, downloads and a cheat sheet</li>
           </ul>
           <span class="go">Open the playground ${icon('ArrowRight', 16)}</span>
         </a>
