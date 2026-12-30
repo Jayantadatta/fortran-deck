@@ -1,0 +1,532 @@
+// Code Room: a small VS Code-style workspace for any Fortran program.
+// Projects of many files, tabs, a terminal, a problems list, keyboard input and a command palette.
+// Every .f90 file of a project is compiled together (modules first), so programs can be split into files.
+import './room.css';
+import { createEditor } from './editor.js';
+import { run, hint } from './compiler.js';
+import { EXAMPLES } from './examples.js';
+import { icon } from './icons.js';
+import { sound } from './sound.js';
+import * as store from './store.js';
+import { esc, $, $$, ask, toast, reduced } from './ui.js';
+
+const SRC = /\.(f90|f95|f03|f08)$/i;
+const SAFE = /^[\w.\-]{1,60}$/;
+const isSrc = n => SRC.test(n);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+const STARTER = {
+  'main.f90': `! Welcome to the Code Room.
+! Every .f90 file here is compiled together, so this program can use
+! the module in stats.f90 and read marks.txt. Press F9 or Ctrl+Enter to run.
+program marks
+    use stats
+    implicit none
+    real :: x(100)
+    integer :: n, ios
+
+    open(10, file='marks.txt', status='old')
+    n = 0
+    do
+        read(10, *, iostat=ios) x(n+1)
+        if (ios /= 0) exit
+        n = n + 1
+    end do
+    close(10)
+
+    print '(a, i0, a)', 'Read ', n, ' marks from marks.txt'
+    print '(a, f6.2)', 'Mean:      ', mean(x(1:n))
+    print '(a, f6.2)', 'Std. dev.: ', stdev(x(1:n))
+end program marks
+`,
+  'stats.f90': `module stats
+    implicit none
+contains
+    real function mean(x)
+        real, intent(in) :: x(:)
+        mean = sum(x) / size(x)
+    end function mean
+
+    real function stdev(x)
+        real, intent(in) :: x(:)
+        stdev = sqrt(sum((x - mean(x))**2) / (size(x) - 1))
+    end function stdev
+end module stats
+`,
+  'marks.txt': '72\n85\n64\n91\n58\n77\n88\n69\n',
+};
+const newProject = (name, files, stdin = '') => {
+  const order = Object.keys(files);
+  const main = order.find(n => /^\s*program\b/im.test(files[n])) || order[0];
+  return { id: uid(), name, files: { ...files }, order, open: [main], active: main, stdin, at: Date.now() };
+};
+function load() {
+  const s = store.get('room', null);
+  if (s && s.projects && s.projects[s.current]) return s;
+  const p = newProject('My first project', STARTER);
+  return { projects: { [p.id]: p }, current: p.id, side: 260, panel: 0.36, sideOpen: true, panelOpen: true };
+}
+
+// all source files as one program: modules before the files that use them, the main program last
+function combine(p) {
+  const srcs = p.order.filter(isSrc);
+  const defs = {}, uses = {};
+  for (const n of srcs) {
+    const t = p.files[n];
+    for (const m of t.matchAll(/^\s*module\s+(?!procedure\b)(\w+)\s*(?:!.*)?$/gim)) defs[m[1].toLowerCase()] = n;
+    uses[n] = [...t.matchAll(/^\s*use\s*(?:,\s*\w+\s*::)?\s*(\w+)/gim)].map(m => m[1].toLowerCase());
+  }
+  const out = [], seen = new Set(), busy = new Set();
+  const visit = n => {
+    if (seen.has(n) || busy.has(n)) return; busy.add(n);
+    for (const u of uses[n]) if (defs[u] && defs[u] !== n) visit(defs[u]);
+    busy.delete(n); seen.add(n); out.push(n);
+  };
+  srcs.filter(n => !/^\s*program\b/im.test(p.files[n])).forEach(visit);
+  srcs.forEach(visit);
+  const progs = srcs.filter(n => /^\s*program\b/im.test(p.files[n]));
+  const segs = []; let line = 1, text = '';
+  for (const n of out) {
+    const t = p.files[n].replace(/\r\n/g, '\n').replace(/\s*$/, '\n');
+    const k = t.split('\n').length - 1;
+    segs.push({ name: n, start: line, n: k }); line += k; text += t;
+  }
+  return { text, segs, files: out, progs };
+}
+const where = (segs, L) => { const s = segs.find(x => L >= x.start && L < x.start + x.n); return s ? { file: s.name, line: L - s.start + 1 } : { file: '', line: 0 }; };
+
+const KEYS = [['Tab', '    '], ['(', '(|)'], [')', ')'], ['*', '*'], ['=', ' = '], ['::', ' :: '], ["'", "'|'"], [',', ', '], ['+', ' + '], ['-', ' - '], ['/', '/'], ['**', '**'], ['do', 'do i = 1, |\nend do'], ['print', "print *, |"]];
+
+export function mountRoom(app) {
+  const S = load();
+  let P = S.projects[S.current];
+  const eds = new Map();            // file name -> { ed, host, ref }
+  let last = null, busy = false, saveT = 0, palette = null, sideTab = 'files';
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { P.at = Date.now(); store.set('room', S); setStat('saved', 'Saved'); }, 400); setStat('saved', 'Saving'); };
+  const saveNow = () => { clearTimeout(saveT); P.at = Date.now(); store.set('room', S); setStat('saved', 'Saved'); };
+
+  document.title = 'Code Room · Fortran Deck';
+  app.innerHTML = `
+  <div class="room-app" id="room" data-side="${S.sideOpen ? 'open' : 'closed'}" data-panel="${S.panelOpen ? 'open' : 'closed'}" style="--side:${S.side}px;--panel:${S.panel}">
+    <header class="rm-title">
+      <a class="rm-back btn ghost icon" href="#/" aria-label="Back to Fortran Deck" title="Back to Fortran Deck">${icon('ArrowLeft', 18)}</a>
+      <button class="btn ghost icon" id="rm-side" aria-label="Show files" aria-pressed="${S.sideOpen}" title="Files (Ctrl+B)">${icon('PanelLeft', 18)}</button>
+      <button class="rm-proj" id="rm-proj" title="Switch project"><span class="rm-room">Code Room</span><span class="rm-sep">/</span><b id="rm-pname"></b>${icon('ChevronDown', 14)}</button>
+      <button class="rm-cmd" id="rm-cmd" title="Command palette (Ctrl+Shift+P)">${icon('Search', 15)}<span>Search files and commands</span><kbd>Ctrl</kbd><kbd>P</kbd></button>
+      <div class="rm-acts">
+        <button class="btn ghost icon" id="rm-sound" aria-label="Sound" aria-pressed="${sound.on}" title="Sound">${icon(sound.on ? 'Volume2' : 'VolumeX', 18)}</button>
+        <button class="btn ghost icon" id="rm-panelbtn" aria-label="Show terminal" aria-pressed="${S.panelOpen}" title="Terminal (Ctrl+J)">${icon('PanelBottom', 18)}</button>
+        <button class="btn primary" id="rm-run" title="Run (F9 or Ctrl+Enter)">${icon('Play', 16)}<span>Run</span><span class="key">F9</span></button>
+      </div>
+      <div class="rm-progress" aria-hidden="true"></div>
+    </header>
+    <aside class="rm-side" id="rm-sidebar" aria-label="Project">
+      <div class="rm-stabs" role="tablist">
+        <button role="tab" data-st="files" aria-selected="true">${icon('Files', 16)}Files</button>
+        <button role="tab" data-st="projects" aria-selected="false">${icon('Folder', 16)}Projects</button>
+        <button role="tab" data-st="examples" aria-selected="false">${icon('FlaskConical', 16)}Examples</button>
+      </div>
+      <div class="rm-sbody" id="rm-sbody"></div>
+    </aside>
+    <div class="rm-sizer v" id="rm-vs" aria-hidden="true"></div>
+    <main class="rm-main" id="main">
+      <div class="rm-tabs" id="rm-tabs" role="tablist" aria-label="Open files"></div>
+      <div class="rm-eds" id="rm-eds"></div>
+      <div class="rm-empty" id="rm-empty" hidden><div>${icon('Braces', 28)}<p>No file open</p><span><kbd>Ctrl</kbd><kbd>P</kbd> to open a file</span></div></div>
+      <div class="keybar rm-keybar" id="rm-keys" role="toolbar" aria-label="Fortran symbols">${KEYS.map(([k, t]) => `<button type="button" data-ins="${esc(t)}">${esc(k)}</button>`).join('')}</div>
+    </main>
+    <div class="rm-sizer h" id="rm-hs" aria-hidden="true"></div>
+    <section class="rm-panel" id="rm-panel" aria-label="Terminal and problems">
+      <div class="rm-ptabs" role="tablist">
+        <button role="tab" data-pt="term" aria-selected="true">${icon('Terminal', 15)}Terminal</button>
+        <button role="tab" data-pt="prob" aria-selected="false">${icon('CircleAlert', 15)}Problems <span class="rm-badge" id="rm-pcount" hidden></span></button>
+        <button role="tab" data-pt="input" aria-selected="false">${icon('Keyboard', 15)}Input</button>
+        <button role="tab" data-pt="out" aria-selected="false">${icon('FileText', 15)}Files written <span class="rm-badge" id="rm-ocount" hidden></span></button>
+        <button class="btn ghost icon sm rm-clear" id="rm-clear" aria-label="Clear terminal" title="Clear terminal">${icon('Eraser', 15)}</button>
+      </div>
+      <div class="rm-pbody">
+        <div class="rm-term" data-pv="term" id="rm-term" tabindex="0" aria-live="polite"></div>
+        <div class="rm-prob" data-pv="prob" id="rm-prob" hidden></div>
+        <div class="rm-input" data-pv="input" hidden>
+          <label for="rm-stdin">Keyboard input for read(*,*). Type everything the program will ask for, one answer per line.</label>
+          <textarea id="rm-stdin" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="For example:&#10;5&#10;1 2 3 4 5"></textarea>
+        </div>
+        <div class="rm-out" data-pv="out" id="rm-out" hidden></div>
+      </div>
+    </section>
+    <footer class="rm-status" id="rm-status">
+      <span class="st-c">${icon('Cpu', 13)}<span id="st-cc">gfortran 14</span></span>
+      <span id="st-files"></span>
+      <span class="grow"></span>
+      <span id="st-pos">Ln 1, Col 1</span>
+      <span class="hide-s">Spaces: 4</span>
+      <span id="st-lang">Fortran</span>
+      <span id="st-saved">Saved</span>
+    </footer>
+    <div class="rm-scrim" id="rm-scrim" aria-hidden="true"></div>
+  </div>`;
+
+  const R = $('#room');
+  const setStat = (k, v) => { const e = $('#st-' + k); if (e) e.textContent = v; };
+
+  // ---------------- editors and tabs
+  function editorFor(name) {
+    if (eds.has(name)) return eds.get(name);
+    const host = document.createElement('div'); host.className = 'rm-ed'; host.hidden = true;
+    $('#rm-eds').appendChild(host);
+    const ref = { name };
+    const ed = createEditor(host, {
+      doc: P.files[name] ?? '',
+      onChange: v => { P.files[ref.name] = v; save(); },
+      onRun: () => doRun(), onCheck: () => doRun(),
+      onSave: () => { saveNow(); sound.save(); toast('Saved in this browser'); },
+    });
+    const pos = () => { const st = ed.view.state, h = st.selection.main.head, l = st.doc.lineAt(h); setStat('pos', `Ln ${l.number}, Col ${h - l.from + 1}`); };
+    host.addEventListener('keyup', pos); host.addEventListener('pointerup', pos); host.addEventListener('focusin', pos);
+    const e = { ed, host, ref, pos };
+    eds.set(name, e);
+    return e;
+  }
+  function show(name) {
+    if (!(name in P.files)) return;
+    if (!P.open.includes(name)) P.open.push(name);
+    P.active = name;
+    for (const [n, e] of eds) e.host.hidden = n !== name;
+    const e = editorFor(name); e.host.hidden = false;
+    if (last) marks();
+    setStat('lang', isSrc(name) ? 'Fortran' : 'Plain text'); e.pos();
+    drawTabs(); drawSide(); save();
+    return e;
+  }
+  function closeTab(name) {
+    const i = P.open.indexOf(name); if (i < 0) return;
+    P.open.splice(i, 1);
+    const e = eds.get(name); if (e) { e.ed.view.destroy(); e.host.remove(); eds.delete(name); }
+    if (P.active === name) P.active = P.open[Math.min(i, P.open.length - 1)] || null;
+    if (P.active) show(P.active); else { drawTabs(); drawSide(); save(); }
+  }
+  function drawTabs() {
+    const t = $('#rm-tabs');
+    t.innerHTML = P.open.map(n => `<div class="rm-tab ${n === P.active ? 'on' : ''}" role="tab" aria-selected="${n === P.active}" data-f="${esc(n)}"><button class="rm-tname" data-open="${esc(n)}">${fileIcon(n)}<span>${esc(n)}</span></button><button class="rm-tx" data-close="${esc(n)}" aria-label="Close ${esc(n)}">${icon('X', 13)}</button></div>`).join('');
+    $('#rm-empty').hidden = !!P.active;
+    const on = $('.rm-tab.on', t); on && on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  const fileIcon = n => `<span class="fi ${isSrc(n) ? 'src' : 'dat'}">${icon(isSrc(n) ? 'FileCode' : 'FileText', 15)}</span>`;
+  const active = () => P.active && eds.get(P.active);
+
+  // ---------------- sidebar
+  function drawSide() {
+    $('#rm-pname').textContent = P.name;
+    $$('.rm-stabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.st === sideTab));
+    const b = $('#rm-sbody');
+    const errs = {};
+    if (last) for (const e of last.errors) if (e.file) errs[e.file] = (errs[e.file] || 0) + 1;
+    if (sideTab === 'files') {
+      b.innerHTML = `<div class="rm-shead"><span>${esc(P.name)}</span><span class="acts">
+          <button class="btn ghost icon sm" id="sf-new" aria-label="New file" title="New file">${icon('FilePlus', 16)}</button>
+          <button class="btn ghost icon sm" id="sf-up" aria-label="Upload files" title="Upload files">${icon('Upload', 16)}</button>
+          <button class="btn ghost icon sm" id="sf-down" aria-label="Download this file" title="Download this file">${icon('Download', 16)}</button></span></div>
+        <ul class="rm-files">${P.order.map(n => `<li class="${n === P.active ? 'on' : ''}"><button class="rm-file" data-open="${esc(n)}">${fileIcon(n)}<span class="nm">${esc(n)}</span>${errs[n] ? `<span class="rm-err">${errs[n]}</span>` : ''}${!isSrc(n) ? '<span class="rm-kind">data</span>' : /^\s*module\b/im.test(P.files[n]) ? '<span class="rm-kind">module</span>' : /^\s*program\b/im.test(P.files[n]) ? '<span class="rm-kind main">main</span>' : ''}</button>
+          <span class="fa"><button class="btn ghost icon sm" data-ren="${esc(n)}" aria-label="Rename ${esc(n)}" title="Rename">${icon('Pencil', 14)}</button><button class="btn ghost icon sm" data-del="${esc(n)}" aria-label="Delete ${esc(n)}" title="Delete">${icon('Trash2', 14)}</button></span></li>`).join('')}</ul>
+        <p class="rm-tip">All <b>.f90</b> files are compiled together, modules first. Other files, such as <b>.txt</b>, are data your program can open.</p>
+        <input type="file" id="sf-file" multiple hidden>`;
+      $('#sf-new').onclick = newFile; $('#sf-up').onclick = () => $('#sf-file').click(); $('#sf-down').onclick = downloadFile;
+      $('#sf-file').onchange = e => upload(e.target.files);
+    } else if (sideTab === 'projects') {
+      const list = Object.values(S.projects).sort((a, b) => b.at - a.at);
+      b.innerHTML = `<div class="rm-shead"><span>Projects</span><span class="acts"><button class="btn ghost icon sm" id="sp-new" aria-label="New project" title="New project">${icon('FolderPlus', 16)}</button></span></div>
+        <ul class="rm-files">${list.map(p => `<li class="${p.id === P.id ? 'on' : ''}"><button class="rm-file" data-proj="${p.id}">${icon('Folder', 15)}<span class="nm">${esc(p.name)}</span><span class="rm-kind">${p.order.length} file${p.order.length > 1 ? 's' : ''}</span></button>
+          <span class="fa"><button class="btn ghost icon sm" data-pren="${p.id}" aria-label="Rename project ${esc(p.name)}" title="Rename">${icon('Pencil', 14)}</button>${list.length > 1 ? `<button class="btn ghost icon sm" data-pdel="${p.id}" aria-label="Delete project ${esc(p.name)}" title="Delete">${icon('Trash2', 14)}</button>` : ''}</span></li>`).join('')}</ul>
+        <p class="rm-tip">Each project is a separate program with its own files. Everything stays in this browser.</p>`;
+      $('#sp-new').onclick = newProj;
+    } else {
+      b.innerHTML = `<div class="rm-shead"><span>Examples</span></div>
+        <ul class="rm-ex">${EXAMPLES.map(x => `<li><button data-ex="${x.id}"><b>${esc(x.t)}</b><span>${esc(x.say)}</span></button></li>`).join('')}</ul>
+        <p class="rm-tip">An example opens as a new project, so your own work is never replaced.</p>`;
+    }
+    const n = P.order.length, src = P.order.filter(isSrc).length;
+    setStat('files', `${src} source, ${n - src} data`);
+  }
+
+  // ---------------- file and project actions
+  const validName = n => SAFE.test(n) ? '' : 'Use letters, numbers, dots, dashes or underscores, with no spaces.';
+  async function newFile() {
+    const n = await ask({ title: 'New file', text: 'Name it with .f90 for Fortran code, or .txt for data your program reads.', input: P.order.includes('module.f90') ? 'data.txt' : 'module.f90', ok: 'Create' });
+    if (!n) return;
+    if (validName(n)) return toast(validName(n));
+    if (n in P.files) return toast('A file with that name already exists');
+    const mod = n.replace(/\.\w+$/, '').replace(/\W/g, '_');
+    P.files[n] = isSrc(n) ? `module ${mod}\n    implicit none\ncontains\n\nend module ${mod}\n` : '';
+    P.order.push(n); sound.click(); show(n); active().ed.focus();
+  }
+  async function renameFile(o) {
+    const n = await ask({ title: 'Rename file', input: o, ok: 'Rename' });
+    if (!n || n === o) return;
+    if (validName(n)) return toast(validName(n));
+    if (n in P.files) return toast('A file with that name already exists');
+    P.files[n] = P.files[o]; delete P.files[o];
+    P.order[P.order.indexOf(o)] = n;
+    const i = P.open.indexOf(o); if (i >= 0) P.open[i] = n;
+    if (P.active === o) P.active = n;
+    const e = eds.get(o); if (e) { eds.delete(o); e.ref.name = n; eds.set(n, e); }
+    drawTabs(); drawSide(); save();
+  }
+  async function deleteFile(n) {
+    if (P.order.length < 2) return toast('A project needs at least one file');
+    const ok = await ask({ title: `Delete ${n}?`, text: 'This cannot be undone.', ok: 'Delete' });
+    if (!ok) return;
+    closeTab(n); delete P.files[n]; P.order = P.order.filter(x => x !== n);
+    drawSide(); save(); sound.click();
+  }
+  function downloadFile() {
+    if (!P.active) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([P.files[P.active]], { type: 'text/plain' }));
+    a.download = P.active; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  async function upload(list) {
+    let n = 0;
+    for (const f of list) {
+      const name = f.name.replace(/[^\w.\-]/g, '_').slice(0, 60);
+      if (f.size > 300e3) { toast(name + ' is larger than 300 KB'); continue; }
+      P.files[name] = (await f.text()).replace(/\r\n/g, '\n');
+      if (!P.order.includes(name)) P.order.push(name);
+      const e = eds.get(name); if (e) e.ed.value = P.files[name];
+      n++;
+    }
+    if (n) { toast(`Added ${n} file${n > 1 ? 's' : ''}`); show(P.order[P.order.length - 1]); }
+  }
+  function openProject(id) {
+    if (!S.projects[id] || id === P.id) return;
+    for (const e of eds.values()) { e.ed.view.destroy(); e.host.remove(); }
+    eds.clear(); last = null;
+    S.current = id; P = S.projects[id];
+    $('#rm-stdin').value = P.stdin || '';
+    drawProblems(); drawOutputs(); term(`<div class="t-dim">Opened project ${esc(P.name)}. Press F9 to run.</div>`);
+    if (P.active) show(P.active); else { drawTabs(); drawSide(); }
+    sound.whoosh(); save();
+  }
+  async function newProj() {
+    const n = await ask({ title: 'New project', text: 'A project is one program with its own files.', input: 'Untitled', ok: 'Create' });
+    if (!n) return;
+    const p = newProject(n, { 'main.f90': `program ${n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'p$1') || 'main'}\n    implicit none\n\n    print *, 'Hello from Fortran'\nend program\n` });
+    S.projects[p.id] = p; sideTab = 'files'; openProject(p.id);
+  }
+  function openExample(id) {
+    const x = EXAMPLES.find(e => e.id === id); if (!x) return;
+    const p = newProject(x.t, { [x.id + '.f90']: x.code }, x.stdin || '');
+    S.projects[p.id] = p; sideTab = 'files'; openProject(p.id);
+    if (x.stdin) toast('This example reads keyboard input. See the Input tab.');
+    if (matchMedia('(max-width: 860px)').matches) toggleSide(false);
+  }
+  async function renameProj(id) {
+    const p = S.projects[id]; const n = await ask({ title: 'Rename project', input: p.name, ok: 'Rename' });
+    if (!n) return; p.name = n; drawSide(); save();
+  }
+  async function deleteProj(id) {
+    const p = S.projects[id];
+    if (!(await ask({ title: `Delete ${p.name}?`, text: `Its ${p.order.length} file${p.order.length > 1 ? 's' : ''} will be removed from this browser. This cannot be undone.`, ok: 'Delete' }))) return;
+    delete S.projects[id];
+    if (id === P.id) { const next = Object.values(S.projects).sort((a, b) => b.at - a.at)[0]; P = { id: null }; openProject(next.id); }
+    else { drawSide(); save(); }
+  }
+
+  // ---------------- panel: terminal, problems, input, outputs
+  let ptab = 'term';
+  function setPanel(t) {
+    ptab = t;
+    $$('.rm-ptabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.pt === t));
+    $$('[data-pv]').forEach(v => { v.hidden = v.dataset.pv !== t; });
+    if (!S.panelOpen) togglePanel(true);
+  }
+  function term(html, animate = false) {
+    const t = $('#rm-term'); t.innerHTML = html;
+    if (animate && !reduced()) $$('.t-line', t).forEach((l, i) => { l.style.animationDelay = Math.min(i, 40) * 14 + 'ms'; l.classList.add('in'); });
+    t.scrollTop = 0;
+  }
+  const lines = (s, cls) => esc(s.replace(/\s+$/, '')).split('\n').map(l => `<div class="t-line ${cls}">${l || ' '}</div>`).join('');
+  function drawProblems() {
+    const errs = last ? last.errors : [];
+    const c = $('#rm-pcount'); c.hidden = !errs.length; c.textContent = errs.length;
+    $('#rm-prob').innerHTML = !errs.length ? `<p class="t-dim">${last ? 'No problems found.' : 'Run the program to check it for problems.'}</p>`
+      : `<ul>${errs.map((e, i) => `<li><button data-prob="${i}" class="${e.type}">${icon(e.type === 'warning' ? 'TriangleAlert' : 'CircleAlert', 15)}<span class="msg">${esc(e.msg)}${e.hint ? `<small>${esc(e.hint)}</small>` : ''}</span><span class="loc">${esc(e.file || 'program')}${e.line ? ':' + e.line : ''}</span></button></li>`).join('')}</ul>`;
+  }
+  function drawOutputs() {
+    const o = last && last.outputs || [];
+    const c = $('#rm-ocount'); c.hidden = !o.length; c.textContent = o.length;
+    $('#rm-out').innerHTML = !o.length ? '<p class="t-dim">Files your program writes with open(...) and write(...) appear here.</p>'
+      : o.map((f, i) => `<div class="rm-ofile"><div class="h">${icon('FileText', 15)}<b>${esc(f.name)}</b><button class="btn sm" data-keep="${i}">${icon('FilePlus', 14)}Add to project</button></div><pre>${esc(f.content.slice(0, 20000))}</pre></div>`).join('');
+  }
+  function marks() {
+    for (const [n, e] of eds) e.ed.marks(last ? last.errors.filter(x => x.file === n) : []);
+  }
+
+  async function doRun() {
+    if (busy) return;
+    const c = combine(P);
+    if (!c.text.trim()) return toast('There is no .f90 file to run');
+    if (c.progs.length > 1) {
+      setPanel('term');
+      term(`<div class="t-line t-err">${esc(c.progs.join(' and '))} each have a program block. A project can have only one.</div><div class="t-line t-dim">Move one of them to a new project, or turn it into a module.</div>`);
+      sound.error(); return;
+    }
+    busy = true; R.classList.add('running'); const btn = $('#rm-run'); btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
+    setPanel('term');
+    const cmd = `gfortran ${c.files.join(' ')} -o ${esc((P.order.find(n => /^\s*program\b/im.test(P.files[n] || '')) || 'main.f90').replace(/\.\w+$/, ''))}`;
+    term(`<div class="t-line t-cmd"><span class="t-pr">$</span> ${esc(cmd)}</div><div class="t-line t-dim">Compiling on Compiler Explorer…</div>`);
+    sound.reader(Math.min(30, c.text.split('\n').length));
+    const files = {}; for (const n of P.order) if (!isSrc(n)) files[n] = P.files[n];
+    let r;
+    try { r = await run({ name: 'room.f90', source: c.text, files, stdin: P.stdin || '' }); }
+    catch (e) {
+      busy = false; R.classList.remove('running'); btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
+      term(`<div class="t-line t-cmd"><span class="t-pr">$</span> ${esc(cmd)}</div><div class="t-line t-err">${esc(e.message)}</div>`); sound.error(); return;
+    }
+    const remap = s => s.replace(/room\.f90:(\d+)/g, (m, L) => { const w = where(c.segs, +L); return w.file ? `${w.file}:${w.line}` : m; })
+      .replace(/At line (\d+) of file room\.f90/g, (m, L) => { const w = where(c.segs, +L); return `At line ${w.line} of file ${w.file}`; })
+      .replace(/^(\s*)(\d+)( \|)/gm, (m, sp, L, bar) => { const w = where(c.segs, +L); if (!w.file) return m; const s = String(w.line); return sp + ' '.repeat(Math.max(0, L.length - s.length)) + s + bar; });
+    r.errors = r.errors.map(e => { const w = e.line ? where(c.segs, e.line) : { file: '', line: 0 }; return { ...e, file: w.file, line: w.line, hint: hint(e.msg) }; });
+    last = r;
+    const prog = cmd.split(' -o ')[1];
+    let h = `<div class="t-line t-cmd"><span class="t-pr">$</span> ${esc(cmd)}</div>`;
+    const log = remap(r.log);
+    if (!r.ok) {
+      h += lines(log || 'The compiler stopped with an error.', 't-err');
+      h += `<div class="t-line t-foot bad">${icon('CircleAlert', 14)}Did not compile: ${r.errors.filter(e => e.type !== 'warning').length || 1} error${r.errors.filter(e => e.type !== 'warning').length > 1 ? 's' : ''}. Open Problems to jump to each line.</div>`;
+      sound.error();
+    } else {
+      if (log) h += lines(log, 't-warn');
+      h += `<div class="t-line t-cmd"><span class="t-pr">$</span> ./${esc(prog)}${P.stdin && P.stdin.trim() ? ' &lt; input' : ''}</div>`;
+      h += r.stdout.trim() ? lines(r.stdout, 't-out') : '<div class="t-line t-dim">(the program printed nothing)</div>';
+      const errText = remap(r.stderr).replace(/^\s+|\s+$/g, '');
+      if (errText) h += lines(errText, 't-err');
+      const good = r.code === 0 && !r.timedOut;
+      h += `<div class="t-line t-foot ${good ? 'ok' : 'bad'}">${icon(good ? 'Check' : 'CircleAlert', 14)}${r.timedOut ? 'Stopped after the time limit' : 'Exit code ' + r.code} · ${(r.ms / 1000).toFixed(2)} s · ${esc(r.compiler)}${r.outputs.length ? ` · wrote ${r.outputs.length} file${r.outputs.length > 1 ? 's' : ''}` : ''}</div>`;
+      if (/End of file/i.test(r.stderr) && !(P.stdin || '').trim()) h += `<div class="t-line t-dim">The program wanted keyboard input. Type it in the Input tab and run again.</div>`;
+      good ? sound.pass() : sound.fail();
+    }
+    setStat('cc', r.compiler);
+    term(h, true);
+    marks(); drawProblems(); drawOutputs(); drawSide();
+    busy = false; R.classList.remove('running'); btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
+  }
+
+  // ---------------- command palette (Ctrl+P files, Ctrl+Shift+P commands)
+  const COMMANDS = () => [
+    ['Run program', 'F9', () => doRun()],
+    ['New file', '', newFile], ['New project', '', newProj],
+    ['Rename this file', '', () => P.active && renameFile(P.active)], ['Delete this file', '', () => P.active && deleteFile(P.active)],
+    ['Upload files', '', () => { sideTab = 'files'; drawSide(); $('#sf-file').click(); }], ['Download this file', '', downloadFile],
+    ['Toggle file sidebar', 'Ctrl+B', () => toggleSide()], ['Toggle terminal', 'Ctrl+J', () => togglePanel()],
+    ['Show keyboard input', '', () => setPanel('input')], ['Show problems', '', () => setPanel('prob')], ['Clear terminal', '', () => term('')],
+    [sound.on ? 'Turn sound off' : 'Turn sound on', '', () => $('#rm-sound').click()],
+    ...Object.values(S.projects).filter(p => p.id !== P.id).map(p => ['Open project: ' + p.name, '', () => openProject(p.id)]),
+    ...EXAMPLES.map(x => ['Open example: ' + x.t, '', () => openExample(x.id)]),
+    ['Go to the playground', '', () => { location.hash = '#/play'; }], ['Back to Fortran Deck', '', () => { location.hash = '#/'; }],
+  ];
+  function openPalette(mode) {
+    if (palette) palette.remove();
+    const d = document.createElement('div'); d.className = 'rm-pal'; palette = d;
+    d.innerHTML = `<div class="rm-palbox" role="dialog" aria-label="Command palette"><div class="rm-palin">${icon('Search', 16)}<input id="pal-in" type="text" autocomplete="off" spellcheck="false" placeholder="${mode === 'cmd' ? 'Type a command' : 'Type a file name, or > for commands'}" value="${mode === 'cmd' ? '>' : ''}"></div><ul id="pal-list" role="listbox"></ul></div>`;
+    R.appendChild(d);
+    const inp = $('#pal-in', d), ul = $('#pal-list', d); let items = [], sel = 0;
+    const paint = () => {
+      const q = inp.value; const cmd = q.startsWith('>'); const k = (cmd ? q.slice(1) : q).trim().toLowerCase();
+      const pool = cmd ? COMMANDS().map(([t, key, fn]) => ({ t, key, fn, ic: 'Command' })) : P.order.map(n => ({ t: n, key: isSrc(n) ? 'Fortran' : 'data', fn: () => show(n), ic: isSrc(n) ? 'FileCode' : 'FileText' }));
+      items = pool.filter(x => !k || k.split(/\s+/).every(w => x.t.toLowerCase().includes(w))).slice(0, 40); sel = Math.min(sel, Math.max(0, items.length - 1));
+      ul.innerHTML = items.length ? items.map((x, i) => `<li role="option" aria-selected="${i === sel}" data-i="${i}">${icon(x.ic, 15)}<span>${esc(x.t)}</span>${x.key ? `<kbd>${esc(x.key)}</kbd>` : ''}</li>`).join('') : '<li class="none">Nothing matches</li>';
+      const on = $('[aria-selected=true]', ul); on && on.scrollIntoView({ block: 'nearest' });
+    };
+    const close = () => { d.remove(); palette = null; const a = active(); a && a.ed.focus(); };
+    const pick = i => { const x = items[i]; if (!x) return; d.remove(); palette = null; sound.click(); x.fn(); };
+    inp.oninput = () => { sel = 0; paint(); };
+    inp.onkeydown = e => {
+      if (e.key === 'ArrowDown') { sel = Math.min(items.length - 1, sel + 1); paint(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); paint(); e.preventDefault(); }
+      else if (e.key === 'Enter') { pick(sel); e.preventDefault(); }
+      else if (e.key === 'Escape') { close(); e.preventDefault(); }
+    };
+    ul.onclick = e => { const li = e.target.closest('[data-i]'); if (li) pick(+li.dataset.i); };
+    d.onpointerdown = e => { if (e.target === d) close(); };
+    paint(); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+  }
+
+  // ---------------- layout: sidebar, panel, sizers
+  function toggleSide(on = !S.sideOpen) { S.sideOpen = on; R.dataset.side = on ? 'open' : 'closed'; $('#rm-side').setAttribute('aria-pressed', on); store.set('room', S); }
+  function togglePanel(on = !S.panelOpen) { S.panelOpen = on; R.dataset.panel = on ? 'open' : 'closed'; $('#rm-panelbtn').setAttribute('aria-pressed', on); store.set('room', S); }
+  function drag(el, onMove) {
+    el.onpointerdown = e => {
+      e.preventDefault(); el.setPointerCapture(e.pointerId); R.classList.add('dragging');
+      el.onpointermove = ev => onMove(ev);
+      el.onpointerup = () => { el.onpointermove = null; R.classList.remove('dragging'); store.set('room', S); };
+    };
+  }
+  drag($('#rm-vs'), e => { S.side = Math.round(Math.min(480, Math.max(180, e.clientX - R.getBoundingClientRect().left - 0))); R.style.setProperty('--side', S.side + 'px'); });
+  drag($('#rm-hs'), e => { const b = R.getBoundingClientRect(); S.panel = Math.min(0.75, Math.max(0.14, (b.bottom - 26 - e.clientY) / (b.height - 26 - 48))); R.style.setProperty('--panel', S.panel); });
+
+  // ---------------- events
+  R.addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    const d = t.dataset;
+    if (d.open) { show(d.open); if (matchMedia('(max-width: 860px)').matches && t.classList.contains('rm-file')) toggleSide(false); }
+    else if (d.close) closeTab(d.close);
+    else if (d.ren) renameFile(d.ren);
+    else if (d.del) deleteFile(d.del);
+    else if (d.proj) { openProject(d.proj); sideTab = 'files'; drawSide(); }
+    else if (d.pren) renameProj(d.pren);
+    else if (d.pdel) deleteProj(d.pdel);
+    else if (d.ex) openExample(d.ex);
+    else if (d.st) { sideTab = d.st; drawSide(); }
+    else if (d.pt) setPanel(d.pt);
+    else if (d.prob) { const x = last.errors[+d.prob]; if (x && x.file) { show(x.file).ed.goto(x.line); } }
+    else if (d.keep) {
+      const f = last.outputs[+d.keep]; if (!f) return;
+      P.files[f.name] = f.content; if (!P.order.includes(f.name)) P.order.push(f.name);
+      const e2 = eds.get(f.name); if (e2) e2.ed.value = f.content;
+      drawSide(); save(); toast(`${f.name} added to the project`);
+    }
+    else if (d.ins !== undefined) { const a = active(); a && a.ed.insert(d.ins); }
+  });
+  $('#rm-tabs').addEventListener('auxclick', e => { const t = e.target.closest('[data-f]'); if (t && e.button === 1) closeTab(t.dataset.f); });
+  $('#rm-run').onclick = () => doRun();
+  $('#rm-side').onclick = () => toggleSide();
+  $('#rm-scrim').onclick = () => toggleSide(false);
+  $('#rm-panelbtn').onclick = () => togglePanel();
+  $('#rm-clear').onclick = () => term('');
+  $('#rm-cmd').onclick = () => openPalette('file');
+  $('#rm-proj').onclick = () => { sideTab = 'projects'; toggleSide(true); drawSide(); };
+  $('#rm-sound').onclick = () => { sound.set(!sound.on); const b = $('#rm-sound'); b.setAttribute('aria-pressed', sound.on); b.innerHTML = icon(sound.on ? 'Volume2' : 'VolumeX', 18); };
+  const stdin = $('#rm-stdin'); stdin.value = P.stdin || ''; stdin.oninput = () => { P.stdin = stdin.value; save(); };
+  const onKey = e => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'F9' || (mod && e.key === 'Enter')) { e.preventDefault(); doRun(); }
+    else if (mod && e.shiftKey && (e.key === 'P' || e.key === 'p')) { e.preventDefault(); openPalette('cmd'); }
+    else if (e.key === 'F1') { e.preventDefault(); openPalette('cmd'); }
+    else if (mod && !e.shiftKey && (e.key === 'p' || e.key === 'P')) { e.preventDefault(); openPalette('file'); }
+    else if (mod && (e.key === 'b' || e.key === 'B')) { e.preventDefault(); toggleSide(); }
+    else if (mod && (e.key === 'j' || e.key === 'J')) { e.preventDefault(); togglePanel(); }
+    else if (mod && (e.key === 's' || e.key === 'S') && !e.defaultPrevented) { e.preventDefault(); saveNow(); sound.save(); toast('Saved in this browser'); }
+  };
+  addEventListener('keydown', onKey);
+  const onUnload = () => saveNow();
+  addEventListener('pagehide', onUnload);
+
+  // first paint; a phone-sized window keeps the file drawer shut until asked
+  const small = matchMedia('(max-width: 860px)');
+  const onSmall = () => { if (small.matches && S.sideOpen) { S.sideOpen = false; R.dataset.side = 'closed'; $('#rm-side').setAttribute('aria-pressed', false); } };
+  small.addEventListener('change', onSmall); onSmall();
+  if (!P.open.length && P.order.length) P.open = [P.order[0]];
+  P.open = P.open.filter(n => n in P.files);
+  if (!(P.active in P.files)) P.active = P.open[0] || null;
+  for (const n of P.open) editorFor(n);
+  if (P.active) show(P.active); else { drawTabs(); drawSide(); }
+  drawProblems(); drawOutputs();
+  term(`<div class="t-line t-dim">Fortran Code Room · real gfortran on Compiler Explorer</div><div class="t-line t-dim">Press <kbd>F9</kbd> or <kbd>Ctrl</kbd><kbd>Enter</kbd> to run, <kbd>Ctrl</kbd><kbd>P</kbd> to find a file or command.</div>`);
+
+  return {
+    destroy() {
+      saveNow(); removeEventListener('keydown', onKey); removeEventListener('pagehide', onUnload); small.removeEventListener('change', onSmall);
+      for (const e of eds.values()) e.ed.view.destroy(); eds.clear(); if (palette) palette.remove();
+    },
+  };
+}

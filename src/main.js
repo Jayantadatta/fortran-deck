@@ -8,11 +8,12 @@ import { getUsage, gaugeSvg, usageText, left } from './usage.js';
 import { sound } from './sound.js';
 import * as store from './store.js';
 import { esc, $, $$, reduced, ask, toast } from './ui.js';
+import { mountRoom } from './room.js';
 
 const app = document.getElementById('app');
 const REPO = 'https://github.com/Jayantadatta/fortran-deck';
 const LAB = 'https://fortran-practice-lab.vercel.app';
-let bench = null, deck = null;
+let bench = null, deck = null, room = null;
 
 const codeLines = id => P[id].solution.split('\n').map(l => l.replace(/\s+$/, '')).filter(l => l.trim() && !/^\s*!/.test(l));
 
@@ -95,7 +96,7 @@ function home() {
     <a class="mark" href="#/">${MARK}Fortran Deck</a>
     <nav class="nav-links" aria-label="Main">
       <a href="#questions" class="hide-s">Questions</a>
-      <a href="#inside" class="hide-s">What's inside</a><a href="#/play" class="hide-s">Playground</a><a href="#limits" class="btn ghost icon gauge" id="h-limits" aria-label="Limits" title="Limits">${gaugeSvg(null)}</a>
+      <a href="#inside" class="hide-s">What's inside</a><a href="#/play" class="hide-s">Playground</a><a href="#/room" class="hide-s">Code Room</a><a href="#limits" class="btn ghost icon gauge" id="h-limits" aria-label="Limits" title="Limits">${gaugeSvg(null)}</a>
       <button class="btn ghost icon" id="h-sound" aria-label="Sound" aria-pressed="${sound.on}">${icon(sound.on ? 'Volume2' : 'VolumeX')}</button>
       <a class="btn primary" href="#/q/${firstOpen}"><span class="hide-s">Practice questions</span><span class="show-s">Practice</span></a>
     </nav>
@@ -121,7 +122,7 @@ function home() {
     </div></section>
 
     <section class="sec" id="inside" aria-labelledby="in-h"><div class="wrap">
-      <div class="sec-head"><h2 id="in-h">Two rooms, one goal</h2><p>The workbench is for the assignments. The playground is for trying anything. Both run real gfortran.</p></div>
+      <div class="sec-head"><h2 id="in-h">Three rooms, one goal</h2><p>The workbench is for the assignments. The playground is for trying things. The Code Room is for your own programs, as many files as you like. All run real gfortran.</p></div>
       <div class="rooms">
         <a class="room" href="#/q/${firstOpen}">
           <div class="room-top">${icon('ClipboardCheck', 20)}<h3>Workbench</h3><span class="tag">practice the exam</span></div>
@@ -145,8 +146,19 @@ function home() {
           </ul>
           <span class="go">Open the playground ${icon('ArrowRight', 16)}</span>
         </a>
+        <a class="room" href="#/room">
+          <div class="room-top">${icon('Braces', 20)}<h3>Code Room</h3><span class="tag">build anything</span></div>
+          <ul>
+            <li>${icon('Files', 16)}Many files in one program: modules, data, your main code</li>
+            <li>${icon('Terminal', 16)}A terminal that shows the exact gfortran command and output</li>
+            <li>${icon('CircleAlert', 16)}A problems list that jumps to each error</li>
+            <li>${icon('Command', 16)}Ctrl+P to find any file or command, like VS Code</li>
+            <li>${icon('Folder', 16)}Separate projects, all kept in this browser</li>
+          </ul>
+          <span class="go">Open the Code Room ${icon('ArrowRight', 16)}</span>
+        </a>
       </div>
-      <p class="also">${icon('Save', 16)}In both: every run is saved, your work stays in this browser, and a key bar helps you type on a phone.</p>
+      <p class="also">${icon('Save', 16)}In the workbench and playground every run is saved, your work stays in this browser, and a key bar helps you type on a phone.</p>
     </div></section>
 
     <section class="sec" aria-labelledby="run-h"><div class="wrap">
@@ -265,6 +277,13 @@ print *, sum(c), maxval(c)</pre></div><figcaption><b>Now:</b> one line multiplie
 
 function route() {
   const h = location.hash;
+  if (/^#\/room\b/.test(h)) {
+    if (deck) { deck.destroy(); deck = null; }
+    if (bench) { bench.destroy(); bench = null; }
+    if (!room) room = mountRoom(app);
+    return;
+  }
+  if (room) { room.destroy(); room = null; }
   const m = /^#\/(q\/(\w+)|play)/.exec(h);
   if (m) {
     if (deck) { deck.destroy(); deck = null; }
