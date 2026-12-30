@@ -108,7 +108,7 @@ function home() {
         <p class="lede">Free AMTH 250 practice: write, run with gfortran, check every assignment answer.</p>
         <div class="acts">
           <a class="btn primary lg" href="#/q/${firstOpen}">${icon('Play', 18)}${started ? 'Continue with ' + label(firstOpen) : 'Start with question 1.1'}</a>
-          <a class="btn lg" href="#/play">${icon('FlaskConical', 18)}Free playground</a>
+          <a class="btn lg" href="#/room">${icon('Braces', 18)}Code Room</a>
         </div>
         <p class="meta">No sign-up. Works on phones too. Your work stays in this browser.</p>
         <div class="rate" id="rate">
