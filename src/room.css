@@ -163,12 +163,13 @@
 .rm-pal li.none { color: var(--ink-3); cursor: default; }
 
 .rm-scrim { display: none; }
+.rm-ptabs .sm { display: none; }
+.rm-sizer .grip { display: none; }
 .rm-keybar { flex: none; }
 
 /* phones and small tablets: sidebar becomes a drawer */
 @media (max-width: 860px) {
   .room-app, .room-app[data-side='closed'] { grid-template-columns: 0 0 minmax(0, 1fr); }
-  .room-app { --panel: 0.4 !important; }
   .rm-side { position: absolute; z-index: 15; top: var(--title); bottom: var(--status); left: 0; width: min(86vw, 320px); box-shadow: var(--shadow-card); transform: translateX(-102%); transition: transform var(--t-mid) var(--ease), visibility 0s linear var(--t-mid); }
   .room-app[data-side='open'] .rm-side { transform: none; visibility: visible; transition: transform var(--t-mid) var(--ease); }
   .room-app[data-side='closed'] .rm-side { visibility: hidden; }
@@ -181,7 +182,36 @@
   .rm-acts .key { display: none; }
   .rm-status .hide-s, #st-files { display: none; }
 }
-@media (max-width: 420px) { .rm-acts #rm-sound { display: none; } .rm-acts .btn.primary { padding: 0 12px; } }
+@media (max-width: 860px) {
+  .room-app { grid-template-rows: var(--title) minmax(0, 1fr) 18px calc((100% - var(--title) - var(--status) - 18px) * var(--panel)) var(--status); height: 100dvh; bottom: auto; }
+  .room-app[data-panel='closed'] { grid-template-rows: var(--title) minmax(0, 1fr) 0 0 var(--status); }
+  .rm-sizer.h { background: var(--surface-1); border-top: 1px solid var(--line-2); display: grid; place-items: center; }
+  .rm-sizer .grip { display: block; width: 44px; height: 4px; border-radius: 2px; background: var(--ink-3); opacity: 0.6; }
+  .rm-sizer.h::after { display: none; }
+  .rm-ptabs .lg { display: none; }
+  .rm-ptabs .sm { display: inline; }
+  .rm-ptabs [role='tab'] { padding: 0 9px; }
+  .rm-ptabs [role='tab'] > svg { display: none; }
+  .rm-term { font-size: 13px; padding: 10px 12px 16px; }
+  /* typing: the keyboard is up, so the editor and key bar get the whole visible area */
+  .room-app.kb { grid-template-rows: var(--title) minmax(0, 1fr) 0 0 0; }
+  .room-app.kb .rm-panel, .room-app.kb .rm-sizer.h, .room-app.kb .rm-status { visibility: hidden; }
+  .room-app.kb .rm-keybar { display: flex; }
+}
+@media (pointer: coarse) {
+  .rm-input textarea, .rm-palin input { font-size: 16px; }   /* 16px stops iOS zooming into the field */
+  .rm-file { height: 42px; }
+  .rm-files .fa .btn.icon.sm { width: 38px; height: 38px; }
+  .rm-shead .btn.icon.sm { width: 38px; height: 38px; }
+  .rm-tx { width: 32px; height: 32px; }
+  .rm-tabs { height: 42px; }
+  .rm-ptabs { height: 42px; }
+  .rm-ex button { padding: 12px 10px; }
+  .rm-pal li { padding: 12px 10px; }
+  .rm-prob button { padding: 12px 10px; }
+  .rm-title .btn.icon { width: 40px; height: 40px; }
+}
+@media (max-width: 420px) { .rm-acts #rm-sound, .rm-acts #rm-panelbtn { display: none; } .rm-acts .btn.primary { padding: 0 12px; } }
 
 @media (prefers-reduced-motion: reduce) {
   .running .rm-progress::after { animation: none; width: 100%; opacity: 0.6; }

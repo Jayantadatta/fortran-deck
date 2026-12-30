@@ -100,6 +100,7 @@ const KEYS = [['Tab', '    '], ['(', '(|)'], [')', ')'], ['*', '*'], ['=', ' = '
 export function mountRoom(app) {
   const S = load();
   let P = S.projects[S.current];
+  const small = matchMedia('(max-width: 860px)');
   const eds = new Map();            // file name -> { ed, host, ref }
   let last = null, busy = false, saveT = 0, palette = null, sideTab = 'files';
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { P.at = Date.now(); store.set('room', S); setStat('saved', 'Saved'); }, 400); setStat('saved', 'Saving'); };
@@ -135,14 +136,15 @@ export function mountRoom(app) {
       <div class="rm-empty" id="rm-empty" hidden><div>${icon('Braces', 28)}<p>No file open</p><span><kbd>Ctrl</kbd><kbd>P</kbd> to open a file</span></div></div>
       <div class="keybar rm-keybar" id="rm-keys" role="toolbar" aria-label="Fortran symbols">${KEYS.map(([k, t]) => `<button type="button" data-ins="${esc(t)}">${esc(k)}</button>`).join('')}</div>
     </main>
-    <div class="rm-sizer h" id="rm-hs" aria-hidden="true"></div>
+    <div class="rm-sizer h" id="rm-hs" aria-hidden="true"><span class="grip"></span></div>
     <section class="rm-panel" id="rm-panel" aria-label="Terminal and problems">
       <div class="rm-ptabs" role="tablist">
-        <button role="tab" data-pt="term" aria-selected="true">${icon('Terminal', 15)}Terminal</button>
+        <button role="tab" data-pt="term" aria-selected="true">${icon('Terminal', 15)}<span class="lg">Terminal</span><span class="sm">Output</span></button>
         <button role="tab" data-pt="prob" aria-selected="false">${icon('CircleAlert', 15)}Problems <span class="rm-badge" id="rm-pcount" hidden></span></button>
         <button role="tab" data-pt="input" aria-selected="false">${icon('Keyboard', 15)}Input</button>
-        <button role="tab" data-pt="out" aria-selected="false">${icon('FileText', 15)}Files written <span class="rm-badge" id="rm-ocount" hidden></span></button>
-        <button class="btn ghost icon sm rm-clear" id="rm-clear" aria-label="Clear terminal" title="Clear terminal">${icon('Eraser', 15)}</button>
+        <button role="tab" data-pt="out" aria-selected="false">${icon('FileText', 15)}<span class="lg">Files written</span><span class="sm">Files</span> <span class="rm-badge" id="rm-ocount" hidden></span></button>
+        <button class="btn ghost icon sm rm-clear" id="rm-copy" aria-label="Copy output" title="Copy output">${icon('Copy', 15)}</button>
+        <button class="btn ghost icon sm" id="rm-clear" aria-label="Clear terminal" title="Clear terminal">${icon('Eraser', 15)}</button>
       </div>
       <div class="rm-pbody">
         <div class="rm-term" data-pv="term" id="rm-term" tabindex="0" aria-live="polite"></div>
@@ -370,6 +372,7 @@ export function mountRoom(app) {
       term(`<div class="t-line t-err">${esc(c.progs.join(' and '))} each have a program block. A project can have only one.</div><div class="t-line t-dim">Move one of them to a new project, or turn it into a module.</div>`);
       sound.error(); return;
     }
+    if (R.classList.contains('kb') && document.activeElement) document.activeElement.blur();
     busy = true; R.classList.add('running'); const btn = $('#rm-run'); btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
     setPanel('term');
     const cmd = `gfortran ${c.files.join(' ')} -o ${esc((P.order.find(n => /^\s*program\b/im.test(P.files[n] || '')) || 'main.f90').replace(/\.\w+$/, ''))}`;
@@ -411,6 +414,10 @@ export function mountRoom(app) {
     busy = false; R.classList.remove('running'); btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
   }
 
+  function codeSize(step) {
+    const v = Math.max(11, Math.min(22, store.get('size', innerWidth <= 760 ? 14 : 14.5) + step));
+    store.set('size', v); document.documentElement.style.setProperty('--code-size', v + 'px'); if (step) toast('Code text ' + v + ' px');
+  }
   // ---------------- command palette (Ctrl+P files, Ctrl+Shift+P commands)
   const COMMANDS = () => [
     ['Run program', 'F9', () => doRun()],
@@ -418,6 +425,7 @@ export function mountRoom(app) {
     ['Rename this file', '', () => P.active && renameFile(P.active)], ['Delete this file', '', () => P.active && deleteFile(P.active)],
     ['Upload files', '', () => { sideTab = 'files'; drawSide(); $('#sf-file').click(); }], ['Download this file', '', downloadFile],
     ['Toggle file sidebar', 'Ctrl+B', () => toggleSide()], ['Toggle terminal', 'Ctrl+J', () => togglePanel()],
+    ['Bigger code text', '', () => codeSize(1)], ['Smaller code text', '', () => codeSize(-1)],
     ['Show keyboard input', '', () => setPanel('input')], ['Show problems', '', () => setPanel('prob')], ['Clear terminal', '', () => term('')],
     [sound.on ? 'Turn sound off' : 'Turn sound on', '', () => $('#rm-sound').click()],
     ...Object.values(S.projects).filter(p => p.id !== P.id).map(p => ['Open project: ' + p.name, '', () => openProject(p.id)]),
@@ -452,7 +460,11 @@ export function mountRoom(app) {
   }
 
   // ---------------- layout: sidebar, panel, sizers
-  function toggleSide(on = !S.sideOpen) { S.sideOpen = on; R.dataset.side = on ? 'open' : 'closed'; $('#rm-side').setAttribute('aria-pressed', on); store.set('room', S); }
+  const sideIsOpen = () => R.dataset.side === 'open';
+  function toggleSide(on = !sideIsOpen()) {
+    R.dataset.side = on ? 'open' : 'closed'; $('#rm-side').setAttribute('aria-pressed', on);
+    if (!small.matches) { S.sideOpen = on; store.set('room', S); }       // the phone drawer does not change the desktop layout
+  }
   function togglePanel(on = !S.panelOpen) { S.panelOpen = on; R.dataset.panel = on ? 'open' : 'closed'; $('#rm-panelbtn').setAttribute('aria-pressed', on); store.set('room', S); }
   function drag(el, onMove) {
     el.onpointerdown = e => {
@@ -463,6 +475,19 @@ export function mountRoom(app) {
   }
   drag($('#rm-vs'), e => { S.side = Math.round(Math.min(480, Math.max(180, e.clientX - R.getBoundingClientRect().left - 0))); R.style.setProperty('--side', S.side + 'px'); });
   drag($('#rm-hs'), e => { const b = R.getBoundingClientRect(); S.panel = Math.min(0.75, Math.max(0.14, (b.bottom - 26 - e.clientY) / (b.height - 26 - 48))); R.style.setProperty('--panel', S.panel); });
+  // phones: follow the visible area so the on-screen keyboard never covers the editor or the key bar
+  const vv = window.visualViewport;
+  let tall = 0, wide = 0;
+  const fit = () => {
+    if (!vv) return;
+    if (innerWidth !== wide) { wide = innerWidth; tall = 0; }          // rotation: measure again
+    tall = Math.max(tall, vv.height, document.activeElement && document.activeElement.closest && document.activeElement.closest('.cm-editor, textarea, input') ? 0 : innerHeight);
+    const kb = small.matches && vv.height < tall - 120;
+    R.classList.toggle('kb', kb);
+    R.style.height = small.matches ? vv.height + 'px' : '';
+    R.style.transform = small.matches && vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
+  };
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
 
   // ---------------- events
   R.addEventListener('click', e => {
@@ -493,6 +518,10 @@ export function mountRoom(app) {
   $('#rm-scrim').onclick = () => toggleSide(false);
   $('#rm-panelbtn').onclick = () => togglePanel();
   $('#rm-clear').onclick = () => term('');
+  $('#rm-copy').onclick = async () => {
+    const t = $('#rm-term').innerText.trim(); if (!t) return toast('Nothing to copy yet');
+    try { await navigator.clipboard.writeText(t); toast('Output copied'); } catch { toast('Could not copy'); }
+  };
   $('#rm-cmd').onclick = () => openPalette('file');
   $('#rm-proj').onclick = () => { sideTab = 'projects'; toggleSide(true); drawSide(); };
   $('#rm-sound').onclick = () => { sound.set(!sound.on); const b = $('#rm-sound'); b.setAttribute('aria-pressed', sound.on); b.innerHTML = icon(sound.on ? 'Volume2' : 'VolumeX', 18); };
@@ -512,20 +541,23 @@ export function mountRoom(app) {
   addEventListener('pagehide', onUnload);
 
   // first paint; a phone-sized window keeps the file drawer shut until asked
-  const small = matchMedia('(max-width: 860px)');
-  const onSmall = () => { if (small.matches && S.sideOpen) { S.sideOpen = false; R.dataset.side = 'closed'; $('#rm-side').setAttribute('aria-pressed', false); } };
-  small.addEventListener('change', onSmall); onSmall();
+  const onSmall = () => { const on = !small.matches && S.sideOpen; R.dataset.side = on ? 'open' : 'closed'; $('#rm-side').setAttribute('aria-pressed', on); };
+  small.addEventListener('change', onSmall); onSmall(); fit(); small.addEventListener('change', fit);
   if (!P.open.length && P.order.length) P.open = [P.order[0]];
   P.open = P.open.filter(n => n in P.files);
   if (!(P.active in P.files)) P.active = P.open[0] || null;
   for (const n of P.open) editorFor(n);
   if (P.active) show(P.active); else { drawTabs(); drawSide(); }
   drawProblems(); drawOutputs();
-  term(`<div class="t-line t-dim">Fortran Code Room · real gfortran on Compiler Explorer</div><div class="t-line t-dim">Press <kbd>F9</kbd> or <kbd>Ctrl</kbd><kbd>Enter</kbd> to run, <kbd>Ctrl</kbd><kbd>P</kbd> to find a file or command.</div>`);
+  const touch = matchMedia('(pointer: coarse)').matches;
+  term(`<div class="t-line t-dim">Fortran Code Room · real gfortran on Compiler Explorer</div>` + (touch
+    ? `<div class="t-line t-dim">Tap Run to compile and run. The file button at the top left shows your files, projects and examples.</div>`
+    : `<div class="t-line t-dim">Press <kbd>F9</kbd> or <kbd>Ctrl</kbd><kbd>Enter</kbd> to run, <kbd>Ctrl</kbd><kbd>P</kbd> to find a file or command.</div>`));
+  codeSize(0);
 
   return {
     destroy() {
-      saveNow(); removeEventListener('keydown', onKey); removeEventListener('pagehide', onUnload); small.removeEventListener('change', onSmall);
+      saveNow(); removeEventListener('keydown', onKey); removeEventListener('pagehide', onUnload); small.removeEventListener('change', onSmall); small.removeEventListener('change', fit); if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
       for (const e of eds.values()) e.ed.view.destroy(); eds.clear(); if (palette) palette.remove();
     },
   };
