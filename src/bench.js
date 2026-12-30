@@ -14,6 +14,7 @@ import { codeIssues, readsFile, hiddenOk, NEEDS_FILE } from './rules.js';
 import HIDDEN from './hidden.json';
 import { buildPrompt, callGemini } from './ai-prompt.js';
 import { renderGraph } from './graph.js';
+import { makePdf } from './pdf.js';
 import { forgetUsage } from './usage.js';
 import { resolveInputs, opens } from './files.js';
 
@@ -80,6 +81,7 @@ export function mountBench(root, startId) {
           <button role="menuitem" data-act="solution" class="q-only">${icon('Eye')}Load the sheet's solution</button>
           <hr>
           <button role="menuitem" data-act="dlcode">${icon('Download')}Download this code (.f90)</button>
+          <button role="menuitem" data-act="pdf">${icon('FileType')}Download as PDF</button>
           <button role="menuitem" data-act="backup">${icon('FileDown')}Download backup of all my work</button>
           <button role="menuitem" data-act="restore">${icon('FileUp')}Load a backup file</button>
           <hr>
@@ -559,6 +561,17 @@ export function mountBench(root, startId) {
       const n = (p ? id : 'playground') + '.f90', u = document.createElement('a');
       u.href = URL.createObjectURL(new Blob([ed.value], { type: 'text/plain' })); u.download = n; u.click();
       setTimeout(() => URL.revokeObjectURL(u.href), 2000); toast('Downloaded ' + n + '. Open it in Code::Blocks.');
+    }
+    if (a === 'pdf') {
+      const sections = [{ heading: (p ? id : 'playground') + '.f90', text: ed.value, numbers: true }];
+      if ((draft.stdin || '').trim()) sections.push({ heading: 'Keyboard input', text: draft.stdin, numbers: false });
+      if (last && last.ok && (last.stdout || '').trim()) sections.push({ heading: 'Output on the screen', text: last.stdout, numbers: false });
+      for (const o of (last && last.ok && last.outputs) || []) sections.push({ heading: 'File written: ' + o.name, text: o.content, numbers: false });
+      const title = p ? label(id) + ' ' + Q[id].t : 'Playground';
+      const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      const u = document.createElement('a'), n = (p ? id : 'playground') + '.pdf';
+      u.href = URL.createObjectURL(makePdf({ title, sub: 'AMTH 250 - ' + day, sections })); u.download = n; u.click();
+      setTimeout(() => URL.revokeObjectURL(u.href), 2000); toast('Downloaded ' + n + (last && last.ok ? ', with the output' : '. Run first to include the output.'));
     }
     if (a === 'backup') { store.backup(); toast('Backup downloaded'); }
     if (a === 'restore') {

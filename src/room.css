@@ -242,3 +242,12 @@
 .rm-graph { padding: 8px 12px; }
 .rm-graph > p { margin: 8px; font-size: 13px; }
 @media (pointer: coarse) { .rm-stabs button { min-width: 44px; } .rm-saves .sv-a .btn { min-height: 38px; } }
+
+/* download menu in the Files header */
+.rm-dl { position: relative; display: inline-flex; }
+.rm-dlmenu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; min-width: 200px; padding: 4px; display: grid; gap: 2px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.4); }
+.rm-dlmenu[hidden] { display: none; }
+.rm-dlmenu button { white-space: nowrap; display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: 500 13.5px var(--font-sans); text-align: left; cursor: pointer; transition: background-color var(--t-fast) var(--ease); }
+.rm-dlmenu button:hover, .rm-dlmenu button:focus-visible { background: var(--surface-3); }
+.rm-dlmenu small { margin-left: auto; font: 400 12px var(--font-mono); color: var(--ink-3); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (pointer: coarse) { .rm-dlmenu button { padding: 13px 12px; } }

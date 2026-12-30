@@ -7,6 +7,7 @@ import { createEditor } from './editor.js';
 import { run, hint } from './compiler.js';
 import { EXAMPLES, shareUrl, readShared } from './examples.js';
 import { renderGraph } from './graph.js';
+import { makePdf } from './pdf.js';
 import { PLAY } from './bench.js';
 import content from './content.json';
 import { icon } from './icons.js';
@@ -270,14 +271,18 @@ export function mountRoom(app) {
       b.innerHTML = `<div class="rm-shead"><span>${esc(P.name)}</span><span class="acts">
           <button class="btn ghost icon sm" id="sf-new" aria-label="New file" title="New file">${icon('FilePlus', 16)}</button>
           <button class="btn ghost icon sm" id="sf-up" aria-label="Upload files" title="Upload files">${icon('Upload', 16)}</button>
-          <button class="btn ghost icon sm" id="sf-down" aria-label="Download this file" title="Download this file">${icon('Download', 16)}</button>
-          <button class="btn ghost icon sm" id="sf-zip" aria-label="Download all files as a zip" title="Download all files (.zip)">${icon('FileDown', 16)}</button>
+          <span class="rm-dl"><button class="btn ghost icon sm" id="sf-down" aria-label="Download" aria-haspopup="menu" aria-expanded="false" title="Download">${icon('Download', 16)}</button>
+            <span class="rm-dlmenu" id="sf-dlmenu" role="menu" hidden>
+              <button role="menuitem" data-dl="file">${icon('FileCode', 15)}This file<small>${esc(P.active || '')}</small></button>
+              <button role="menuitem" data-dl="zip">${icon('FileDown', 15)}All files<small>.zip</small></button>
+              <button role="menuitem" data-dl="pdf">${icon('FileType', 15)}Code as PDF<small>.pdf</small></button>
+            </span></span>
           <button class="btn ghost icon sm" id="sf-share" aria-label="Copy a share link" title="Copy a share link">${icon('Share2', 16)}</button></span></div>
         <ul class="rm-files">${P.order.map(n => `<li class="${n === P.active ? 'on' : ''}"><button class="rm-file" data-open="${esc(n)}">${fileIcon(n)}<span class="nm">${esc(n)}</span>${errs[n] ? `<span class="rm-err">${errs[n]}</span>` : ''}${!isSrc(n) ? '<span class="rm-kind">data</span>' : /^\s*module\b/im.test(P.files[n]) ? '<span class="rm-kind">module</span>' : /^\s*program\b/im.test(P.files[n]) ? '<span class="rm-kind main">main</span>' : ''}</button>
           <span class="fa"><button class="btn ghost icon sm" data-ren="${esc(n)}" aria-label="Rename ${esc(n)}" title="Rename">${icon('Pencil', 14)}</button><button class="btn ghost icon sm" data-del="${esc(n)}" aria-label="Delete ${esc(n)}" title="Delete">${icon('Trash2', 14)}</button></span></li>`).join('')}</ul>
         <p class="rm-tip">All <b>.f90</b> files are compiled together, modules first. Other files, such as <b>.txt</b>, are data your program can open.</p>
         <input type="file" id="sf-file" multiple hidden>`;
-      $('#sf-share').onclick = share; $('#sf-zip').onclick = downloadAll; $('#sf-new').onclick = newFile; $('#sf-up').onclick = () => $('#sf-file').click(); $('#sf-down').onclick = downloadFile;
+      $('#sf-share').onclick = share;  $('#sf-new').onclick = newFile; $('#sf-up').onclick = () => $('#sf-file').click(); $('#sf-down').onclick = e => { e.stopPropagation(); const m = $('#sf-dlmenu'); m.hidden = !m.hidden; $('#sf-down').setAttribute('aria-expanded', !m.hidden); };
       $('#sf-file').onchange = e => upload(e.target.files);
     } else if (sideTab === 'projects') {
       const list = Object.values(S.projects).sort((a, b) => b.at - a.at);
@@ -342,6 +347,17 @@ export function mountRoom(app) {
   function downloadFile() {
     if (!P.active) return;
     saveBlob(new Blob([P.files[P.active]], { type: 'text/plain' }), P.active); toast('Downloaded ' + P.active);
+  }
+  function downloadPdf() {
+    const c = combine(P), data = P.order.filter(n => !isSrc(n));
+    const files = [...c.files, ...P.order.filter(n => isSrc(n) && !c.files.includes(n)), ...data];
+    const sections = files.map(n => ({ heading: n, text: P.files[n] || '(empty)', numbers: true }));
+    if ((P.stdin || '').trim()) sections.push({ heading: 'Keyboard input', text: P.stdin, numbers: false });
+    if (last && last.ok && last.stdout.trim()) sections.push({ heading: 'Output of the last run', text: last.stdout, numbers: false });
+    const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const blob = makePdf({ title: P.name, sub: `${day} - ${files.length} file${files.length > 1 ? 's' : ''} - gfortran`, sections });
+    const name = (P.name.replace(/[^\w.\-]+/g, '-').replace(/^-+|-+$/g, '') || 'project') + '.pdf';
+    saveBlob(blob, name); toast('Downloaded ' + name + (last && last.ok ? ', with the last output' : '. Run first to include the output.'));
   }
   function downloadAll() {
     if (P.order.length === 1) return downloadFile();
@@ -549,7 +565,7 @@ export function mountRoom(app) {
     ['Save a version', '', saveVersion], ['Show saved versions', '', () => { sideTab = 'saves'; toggleSide(true); drawSide(); }],
     ['Copy a share link', '', share], ['Show the graph', '', () => setPanel('graph')],
     ['Open the cheat sheet', '', () => { sideTab = 'sheet'; toggleSide(true); drawSide(); }],
-    ['Upload files', '', () => { sideTab = 'files'; drawSide(); $('#sf-file').click(); }], ['Download this file', '', downloadFile], ['Download all files (.zip)', '', downloadAll],
+    ['Upload files', '', () => { sideTab = 'files'; drawSide(); $('#sf-file').click(); }], ['Download this file', '', downloadFile], ['Download all files (.zip)', '', downloadAll], ['Download as PDF', '', downloadPdf],
     ['Toggle file sidebar', 'Ctrl+B', () => toggleSide()], ['Toggle terminal', 'Ctrl+J', () => togglePanel()],
     ['Bigger code text', '', () => codeSize(1)], ['Smaller code text', '', () => codeSize(-1)],
     ['Show keyboard input', '', () => setPanel('input')], ['Show problems', '', () => setPanel('prob')], ['Clear terminal', '', () => term('')],
@@ -616,6 +632,7 @@ export function mountRoom(app) {
   if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
 
   // ---------------- events
+  R.addEventListener('pointerdown', e => { const m = $('#sf-dlmenu'); if (m && !m.hidden && !e.target.closest('.rm-dl')) { m.hidden = true; $('#sf-down').setAttribute('aria-expanded', 'false'); } });
   R.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
     const d = t.dataset;
@@ -627,6 +644,7 @@ export function mountRoom(app) {
     else if (d.pren) renameProj(d.pren);
     else if (d.pdel) deleteProj(d.pdel);
     else if (d.ex) openExample(d.ex);
+    else if (d.dl) { $('#sf-dlmenu').hidden = true; ({ file: downloadFile, zip: downloadAll, pdf: downloadPdf })[d.dl](); }
     else if (d.svload) restore(d.svload);
     else if (d.svdel) delSave(d.svdel);
     else if (d.st) { sideTab = d.st; drawSide(); }

@@ -9,7 +9,7 @@ Free Fortran practice for AMTH 250 that works on your phone. Write a program, ru
 - **AI review (optional):** a free Gemini model says in one or two lines where the code is wrong.
 - **Graph tab:** draws any table of numbers your program prints, so you can watch a method converge.
 - **Learn each question:** the question, a picture of the idea, a YouTube video on the method, hints one at a time, and a line-by-line explanation in English and Bangla.
-- **Playground:** a VS Code-style room for any program. Nine ready examples (a fractal, dice, pi, primes), projects with many files (modules and data), a terminal, a problems list that jumps to each error, saved versions, share links, a cheat sheet, and download of one file or the whole project as a .zip.
+- **Playground:** a VS Code-style room for any program. Nine ready examples (a fractal, dice, pi, primes), projects with many files (modules and data), a terminal, a problems list that jumps to each error, saved versions, share links, a cheat sheet, and downloads: one file, the whole project as a .zip, or the code as a PDF.
 - **Made for phones:** a key bar for Fortran symbols, and Run asks for keyboard input when the program needs it.
 - **Keep your tries:** every Check is saved, you can save your own versions, and you can download a backup. No sign-up; work stays in your browser.
 
