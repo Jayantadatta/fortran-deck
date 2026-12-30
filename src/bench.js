@@ -26,7 +26,7 @@ export const groups = () => {
   return Object.entries(g).map(([a, list]) => ({ a: +a, list }));
 };
 
-const PLAY = `program playground
+export const PLAY = `program playground
     implicit none
     integer :: n, i
     real(8) :: s

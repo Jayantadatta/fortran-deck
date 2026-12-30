@@ -1,10 +1,14 @@
-// Code Room: a small VS Code-style workspace for any Fortran program.
-// Projects of many files, tabs, a terminal, a problems list, keyboard input and a command palette.
+// Playground: a small VS Code-style workspace for any Fortran program.
+// Projects of many files, tabs, a terminal, problems, keyboard input, a graph of the output,
+// saved versions, share links, a cheat sheet and a command palette.
 // Every .f90 file of a project is compiled together (modules first), so programs can be split into files.
 import './room.css';
 import { createEditor } from './editor.js';
 import { run, hint } from './compiler.js';
-import { EXAMPLES } from './examples.js';
+import { EXAMPLES, shareUrl, readShared } from './examples.js';
+import { renderGraph } from './graph.js';
+import { PLAY } from './bench.js';
+import content from './content.json';
 import { icon } from './icons.js';
 import { sound } from './sound.js';
 import * as store from './store.js';
@@ -16,7 +20,7 @@ const isSrc = n => SRC.test(n);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 const STARTER = {
-  'main.f90': `! Welcome to the Code Room.
+  'main.f90': `! Welcome to the Playground.
 ! Every .f90 file here is compiled together, so this program can use
 ! the module in stats.f90 and read marks.txt. Press F9 or Ctrl+Enter to run.
 program marks
@@ -61,10 +65,25 @@ const newProject = (name, files, stdin = '') => {
   return { id: uid(), name, files: { ...files }, order, open: [main], active: main, stdin, at: Date.now() };
 };
 function load() {
-  const s = store.get('room', null);
-  if (s && s.projects && s.projects[s.current]) return s;
-  const p = newProject('My first project', STARTER);
-  return { projects: { [p.id]: p }, current: p.id, side: 260, panel: 0.36, sideOpen: true, panelOpen: true };
+  let s = store.get('room', null);
+  if (!(s && s.projects && s.projects[s.current])) {
+    const p = newProject('My first project', STARTER);
+    s = { projects: { [p.id]: p }, current: p.id, side: 260, panel: 0.36, sideOpen: true, panelOpen: true };
+  }
+  // once: bring over code from the old single-file playground, with its saved versions
+  if (!s.migrated) {
+    s.migrated = true;
+    const d = store.get('draft:play', null);
+    if (d && d.code && d.code.trim() && d.code.trim() !== PLAY.trim()) {
+      const p = newProject('My playground code', { 'main.f90': d.code, ...(d.files || {}) }, d.stdin || '');
+      s.projects[p.id] = p; s.current = p.id;
+      const old = store.saves('play');
+      if (old.length) store.set('saves:room:' + p.id, old.map(v => ({ ...v, files: { 'main.f90': v.code } })));
+      s.moved = true;
+    }
+    store.set('room', s);
+  }
+  return s;
 }
 
 // all source files as one program: modules before the files that use them, the main program last
@@ -95,6 +114,9 @@ function combine(p) {
 }
 const where = (segs, L) => { const s = segs.find(x => L >= x.start && L < x.start + x.n); return s ? { file: s.name, line: L - s.start + 1 } : { file: '', line: 0 }; };
 
+const when = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString(); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 const KEYS = [['Tab', '    '], ['(', '(|)'], [')', ')'], ['*', '*'], ['=', ' = '], ['::', ' :: '], ["'", "'|'"], [',', ', '], ['+', ' + '], ['-', ' - '], ['/', '/'], ['**', '**'], ['do', 'do i = 1, |\nend do'], ['print', "print *, |"]];
 
 export function mountRoom(app) {
@@ -106,13 +128,13 @@ export function mountRoom(app) {
   const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { P.at = Date.now(); store.set('room', S); setStat('saved', 'Saved'); }, 400); setStat('saved', 'Saving'); };
   const saveNow = () => { clearTimeout(saveT); P.at = Date.now(); store.set('room', S); setStat('saved', 'Saved'); };
 
-  document.title = 'Code Room · Fortran Deck';
+  document.title = 'Playground · Fortran Deck';
   app.innerHTML = `
   <div class="room-app" id="room" data-side="${S.sideOpen ? 'open' : 'closed'}" data-panel="${S.panelOpen ? 'open' : 'closed'}" style="--side:${S.side}px;--panel:${S.panel}">
     <header class="rm-title">
       <a class="rm-back btn ghost icon" href="#/" aria-label="Back to Fortran Deck" title="Back to Fortran Deck">${icon('ArrowLeft', 18)}</a>
       <button class="btn ghost icon" id="rm-side" aria-label="Show files" aria-pressed="${S.sideOpen}" title="Files (Ctrl+B)">${icon('PanelLeft', 18)}</button>
-      <button class="rm-proj" id="rm-proj" title="Switch project"><span class="rm-room">Code Room</span><span class="rm-sep">/</span><b id="rm-pname"></b>${icon('ChevronDown', 14)}</button>
+      <button class="rm-proj" id="rm-proj" title="Switch project"><span class="rm-room">Playground</span><span class="rm-sep">/</span><b id="rm-pname"></b>${icon('ChevronDown', 14)}</button>
       <button class="rm-cmd" id="rm-cmd" title="Command palette (Ctrl+Shift+P)">${icon('Search', 15)}<span>Search files and commands</span><kbd>Ctrl</kbd><kbd>P</kbd></button>
       <div class="rm-acts">
         <button class="btn ghost icon" id="rm-sound" aria-label="Sound" aria-pressed="${sound.on}" title="Sound">${icon(sound.on ? 'Volume2' : 'VolumeX', 18)}</button>
@@ -123,9 +145,11 @@ export function mountRoom(app) {
     </header>
     <aside class="rm-side" id="rm-sidebar" aria-label="Project">
       <div class="rm-stabs" role="tablist">
-        <button role="tab" data-st="files" aria-selected="true">${icon('Files', 16)}Files</button>
-        <button role="tab" data-st="projects" aria-selected="false">${icon('Folder', 16)}Projects</button>
-        <button role="tab" data-st="examples" aria-selected="false">${icon('FlaskConical', 16)}Examples</button>
+        <button role="tab" data-st="files" aria-selected="true" aria-label="Files" title="Files">${icon('Files', 16)}<span class="lbl">Files</span></button>
+        <button role="tab" data-st="projects" aria-selected="false" aria-label="Projects" title="Projects">${icon('Folder', 16)}<span class="lbl">Projects</span></button>
+        <button role="tab" data-st="examples" aria-selected="false" aria-label="Examples" title="Examples">${icon('FlaskConical', 16)}<span class="lbl">Examples</span></button>
+        <button role="tab" data-st="saves" aria-selected="false" aria-label="Saves" title="Saved versions">${icon('History', 16)}<span class="lbl">Saves</span></button>
+        <button role="tab" data-st="sheet" aria-selected="false" aria-label="Cheat sheet" title="Cheat sheet">${icon('BookOpen', 16)}<span class="lbl">Sheet</span></button>
       </div>
       <div class="rm-sbody" id="rm-sbody"></div>
     </aside>
@@ -142,6 +166,7 @@ export function mountRoom(app) {
         <button role="tab" data-pt="term" aria-selected="true">${icon('Terminal', 15)}<span class="lg">Terminal</span><span class="sm">Output</span></button>
         <button role="tab" data-pt="prob" aria-selected="false">${icon('CircleAlert', 15)}Problems <span class="rm-badge" id="rm-pcount" hidden></span></button>
         <button role="tab" data-pt="input" aria-selected="false">${icon('Keyboard', 15)}Input</button>
+        <button role="tab" data-pt="graph" aria-selected="false">${icon('ChartLine', 15)}Graph</button>
         <button role="tab" data-pt="out" aria-selected="false">${icon('FileText', 15)}<span class="lg">Files written</span><span class="sm">Files</span> <span class="rm-badge" id="rm-ocount" hidden></span></button>
         <button class="btn ghost icon sm rm-clear" id="rm-copy" aria-label="Copy output" title="Copy output">${icon('Copy', 15)}</button>
         <button class="btn ghost icon sm" id="rm-clear" aria-label="Clear terminal" title="Clear terminal">${icon('Eraser', 15)}</button>
@@ -154,6 +179,7 @@ export function mountRoom(app) {
           <textarea id="rm-stdin" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="For example:&#10;5&#10;1 2 3 4 5"></textarea>
         </div>
         <div class="rm-out" data-pv="out" id="rm-out" hidden></div>
+        <div class="rm-graph" data-pv="graph" id="rm-graph" hidden></div>
       </div>
     </section>
     <footer class="rm-status" id="rm-status">
@@ -227,12 +253,13 @@ export function mountRoom(app) {
       b.innerHTML = `<div class="rm-shead"><span>${esc(P.name)}</span><span class="acts">
           <button class="btn ghost icon sm" id="sf-new" aria-label="New file" title="New file">${icon('FilePlus', 16)}</button>
           <button class="btn ghost icon sm" id="sf-up" aria-label="Upload files" title="Upload files">${icon('Upload', 16)}</button>
-          <button class="btn ghost icon sm" id="sf-down" aria-label="Download this file" title="Download this file">${icon('Download', 16)}</button></span></div>
+          <button class="btn ghost icon sm" id="sf-down" aria-label="Download this file" title="Download this file">${icon('Download', 16)}</button>
+          <button class="btn ghost icon sm" id="sf-share" aria-label="Copy a share link" title="Copy a share link">${icon('Share2', 16)}</button></span></div>
         <ul class="rm-files">${P.order.map(n => `<li class="${n === P.active ? 'on' : ''}"><button class="rm-file" data-open="${esc(n)}">${fileIcon(n)}<span class="nm">${esc(n)}</span>${errs[n] ? `<span class="rm-err">${errs[n]}</span>` : ''}${!isSrc(n) ? '<span class="rm-kind">data</span>' : /^\s*module\b/im.test(P.files[n]) ? '<span class="rm-kind">module</span>' : /^\s*program\b/im.test(P.files[n]) ? '<span class="rm-kind main">main</span>' : ''}</button>
           <span class="fa"><button class="btn ghost icon sm" data-ren="${esc(n)}" aria-label="Rename ${esc(n)}" title="Rename">${icon('Pencil', 14)}</button><button class="btn ghost icon sm" data-del="${esc(n)}" aria-label="Delete ${esc(n)}" title="Delete">${icon('Trash2', 14)}</button></span></li>`).join('')}</ul>
         <p class="rm-tip">All <b>.f90</b> files are compiled together, modules first. Other files, such as <b>.txt</b>, are data your program can open.</p>
         <input type="file" id="sf-file" multiple hidden>`;
-      $('#sf-new').onclick = newFile; $('#sf-up').onclick = () => $('#sf-file').click(); $('#sf-down').onclick = downloadFile;
+      $('#sf-share').onclick = share; $('#sf-new').onclick = newFile; $('#sf-up').onclick = () => $('#sf-file').click(); $('#sf-down').onclick = downloadFile;
       $('#sf-file').onchange = e => upload(e.target.files);
     } else if (sideTab === 'projects') {
       const list = Object.values(S.projects).sort((a, b) => b.at - a.at);
@@ -241,6 +268,16 @@ export function mountRoom(app) {
           <span class="fa"><button class="btn ghost icon sm" data-pren="${p.id}" aria-label="Rename project ${esc(p.name)}" title="Rename">${icon('Pencil', 14)}</button>${list.length > 1 ? `<button class="btn ghost icon sm" data-pdel="${p.id}" aria-label="Delete project ${esc(p.name)}" title="Delete">${icon('Trash2', 14)}</button>` : ''}</span></li>`).join('')}</ul>
         <p class="rm-tip">Each project is a separate program with its own files. Everything stays in this browser.</p>`;
       $('#sp-new').onclick = newProj;
+    } else if (sideTab === 'saves') {
+      const list = store.saves(saveKey());
+      b.innerHTML = `<div class="rm-shead"><span>Saved versions</span><span class="acts"><button class="btn ghost icon sm" id="sv-new" aria-label="Save a version" title="Save a version">${icon('Save', 16)}</button></span></div>
+        ${list.length ? `<ul class="rm-saves">${list.map(v => `<li><div class="sv-h"><b>${esc(v.label)}</b><time>${when(v.at)}</time></div><span class="sv-f">${Object.keys(v.files || {}).length} file${Object.keys(v.files || {}).length === 1 ? '' : 's'}</span>
+          <span class="sv-a"><button class="btn sm" data-svload="${v.id}">${icon('RotateCcw', 14)}Restore</button><button class="btn ghost icon sm" data-svdel="${v.id}" aria-label="Delete ${esc(v.label)}" title="Delete">${icon('Trash2', 14)}</button></span></li>`).join('')}</ul>`
+        : '<p class="rm-tip">Nothing saved yet.</p>'}
+        <p class="rm-tip">Every run is saved here when the code changed. Press the save button to keep a named version. Restoring first saves what you have now.</p>`;
+      $('#sv-new').onclick = saveVersion;
+    } else if (sideTab === 'sheet') {
+      b.innerHTML = `<div class="doc rm-sheet"><h2>Cheat sheet</h2>${content.cheatsheet}</div>`;
     } else {
       b.innerHTML = `<div class="rm-shead"><span>Examples</span></div>
         <ul class="rm-ex">${EXAMPLES.map(x => `<li><button data-ex="${x.id}"><b>${esc(x.t)}</b><span>${esc(x.say)}</span></button></li>`).join('')}</ul>
@@ -333,12 +370,71 @@ export function mountRoom(app) {
     else { drawSide(); save(); }
   }
 
+  // ---------------- saved versions and share links
+  const saveKey = () => 'room:' + P.id;
+  const snap = () => ({ files: { ...P.files }, order: [...P.order], stdin: P.stdin || '' });
+  function autoSave(label) {
+    const top = store.saves(saveKey())[0], s = snap();
+    if (top && same(top.files, s.files) && (top.stdin || '') === s.stdin) return;
+    store.addSave(saveKey(), { label, ...s, auto: true });
+  }
+  async function saveVersion() {
+    const n = await ask({ title: 'Save a version', text: 'Give it a name you will recognise later.', input: 'Version ' + (store.saves(saveKey()).filter(v => !v.auto).length + 1), ok: 'Save' });
+    if (!n) return;
+    store.addSave(saveKey(), { label: n, ...snap() }); sound.save(); toast('Version saved'); if (sideTab === 'saves') drawSide();
+  }
+  function reload() {
+    for (const e of eds.values()) { e.ed.view.destroy(); e.host.remove(); }
+    eds.clear(); last = null;
+    P.open = P.open.filter(n => n in P.files); if (!P.open.length && P.order.length) P.open = [P.order.find(n => /^\s*program\b/im.test(P.files[n])) || P.order[0]];
+    if (!(P.active in P.files)) P.active = P.open[0] || null;
+    $('#rm-stdin').value = P.stdin || '';
+    drawProblems(); drawOutputs();
+    if (P.active) show(P.active); else { drawTabs(); drawSide(); }
+  }
+  async function restore(sid) {
+    const v = store.saves(saveKey()).find(x => x.id === sid); if (!v) return;
+    autoSave('Before restoring ' + v.label);
+    P.files = { ...v.files }; P.order = v.order ? v.order.filter(n => n in v.files) : Object.keys(v.files);
+    if (v.stdin != null) P.stdin = v.stdin;
+    reload(); save(); sound.whoosh(); toast('Restored ' + v.label);
+  }
+  async function delSave(sid) {
+    if (!(await ask({ title: 'Delete this version?', ok: 'Delete' }))) return;
+    store.editSave(saveKey(), sid, () => null); drawSide();
+  }
+  async function share() {
+    const c = combine(P);
+    if (!c.text.trim()) return toast('There is no .f90 file to share');
+    const url = shareUrl(c.text, P.stdin);
+    const data = P.order.some(n => !isSrc(n));
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'My Fortran program', url });
+      else { await navigator.clipboard.writeText(url); toast(data ? 'Link copied. Data files are not in the link, only the code.' : 'Link copied. Paste it to a friend.'); }
+    } catch (e) { if (e && e.name !== 'AbortError') toast('Could not copy the link'); }
+  }
+  function openShared(hash) {
+    const s = readShared(hash); if (!s) return false;
+    const p = newProject('Shared program', { 'main.f90': s.code }, s.stdin);
+    S.projects[p.id] = p; sideTab = 'files';
+    if (P.id === p.id) reload(); else openProject(p.id);
+    history.replaceState(null, '', '#/play');
+    setTimeout(() => toast('Opened a shared program. Press Run.'), 300);
+    return true;
+  }
+  function drawGraph() {
+    const box = $('#rm-graph');
+    if (!last || !last.ok) { box.innerHTML = '<p class="t-dim">Run your program, and any table of numbers it prints is drawn here as a graph.</p>'; return; }
+    renderGraph(box, [...(last.outputs || []).map(o => ({ name: o.name, text: o.content })), { name: 'the screen', text: last.stdout || '' }], reduced());
+  }
+
   // ---------------- panel: terminal, problems, input, outputs
   let ptab = 'term';
   function setPanel(t) {
     ptab = t;
     $$('.rm-ptabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.pt === t));
     $$('[data-pv]').forEach(v => { v.hidden = v.dataset.pv !== t; });
+    if (t === 'graph') drawGraph();
     if (!S.panelOpen) togglePanel(true);
   }
   function term(html, animate = false) {
@@ -373,6 +469,7 @@ export function mountRoom(app) {
       sound.error(); return;
     }
     if (R.classList.contains('kb') && document.activeElement) document.activeElement.blur();
+    autoSave('Run');
     busy = true; R.classList.add('running'); const btn = $('#rm-run'); btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
     setPanel('term');
     const cmd = `gfortran ${c.files.join(' ')} -o ${esc((P.order.find(n => /^\s*program\b/im.test(P.files[n] || '')) || 'main.f90').replace(/\.\w+$/, ''))}`;
@@ -410,7 +507,7 @@ export function mountRoom(app) {
     }
     setStat('cc', r.compiler);
     term(h, true);
-    marks(); drawProblems(); drawOutputs(); drawSide();
+    marks(); drawProblems(); drawOutputs(); drawSide(); if (ptab === 'graph') drawGraph();
     busy = false; R.classList.remove('running'); btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
   }
 
@@ -423,6 +520,9 @@ export function mountRoom(app) {
     ['Run program', 'F9', () => doRun()],
     ['New file', '', newFile], ['New project', '', newProj],
     ['Rename this file', '', () => P.active && renameFile(P.active)], ['Delete this file', '', () => P.active && deleteFile(P.active)],
+    ['Save a version', '', saveVersion], ['Show saved versions', '', () => { sideTab = 'saves'; toggleSide(true); drawSide(); }],
+    ['Copy a share link', '', share], ['Show the graph', '', () => setPanel('graph')],
+    ['Open the cheat sheet', '', () => { sideTab = 'sheet'; toggleSide(true); drawSide(); }],
     ['Upload files', '', () => { sideTab = 'files'; drawSide(); $('#sf-file').click(); }], ['Download this file', '', downloadFile],
     ['Toggle file sidebar', 'Ctrl+B', () => toggleSide()], ['Toggle terminal', 'Ctrl+J', () => togglePanel()],
     ['Bigger code text', '', () => codeSize(1)], ['Smaller code text', '', () => codeSize(-1)],
@@ -430,7 +530,7 @@ export function mountRoom(app) {
     [sound.on ? 'Turn sound off' : 'Turn sound on', '', () => $('#rm-sound').click()],
     ...Object.values(S.projects).filter(p => p.id !== P.id).map(p => ['Open project: ' + p.name, '', () => openProject(p.id)]),
     ...EXAMPLES.map(x => ['Open example: ' + x.t, '', () => openExample(x.id)]),
-    ['Go to the playground', '', () => { location.hash = '#/play'; }], ['Back to Fortran Deck', '', () => { location.hash = '#/'; }],
+    ['Back to Fortran Deck', '', () => { location.hash = '#/'; }],
   ];
   function openPalette(mode) {
     if (palette) palette.remove();
@@ -501,6 +601,8 @@ export function mountRoom(app) {
     else if (d.pren) renameProj(d.pren);
     else if (d.pdel) deleteProj(d.pdel);
     else if (d.ex) openExample(d.ex);
+    else if (d.svload) restore(d.svload);
+    else if (d.svdel) delSave(d.svdel);
     else if (d.st) { sideTab = d.st; drawSide(); }
     else if (d.pt) setPanel(d.pt);
     else if (d.prob) { const x = last.errors[+d.prob]; if (x && x.file) { show(x.file).ed.goto(x.line); } }
@@ -550,12 +652,14 @@ export function mountRoom(app) {
   if (P.active) show(P.active); else { drawTabs(); drawSide(); }
   drawProblems(); drawOutputs();
   const touch = matchMedia('(pointer: coarse)').matches;
-  term(`<div class="t-line t-dim">Fortran Code Room · real gfortran on Compiler Explorer</div>` + (touch
+  term(`<div class="t-line t-dim">Fortran Playground · real gfortran on Compiler Explorer</div>` + (touch
     ? `<div class="t-line t-dim">Tap Run to compile and run. The file button at the top left shows your files, projects and examples.</div>`
     : `<div class="t-line t-dim">Press <kbd>F9</kbd> or <kbd>Ctrl</kbd><kbd>Enter</kbd> to run, <kbd>Ctrl</kbd><kbd>P</kbd> to find a file or command.</div>`));
   codeSize(0);
+  if (!openShared(location.hash) && S.moved) { delete S.moved; store.set('room', S); setTimeout(() => toast('Your old playground code is here, in the project My playground code.'), 400); }
 
   return {
+    hash(h) { openShared(h); },
     destroy() {
       saveNow(); removeEventListener('keydown', onKey); removeEventListener('pagehide', onUnload); small.removeEventListener('change', onSmall); small.removeEventListener('change', fit); if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
       for (const e of eds.values()) e.ed.view.destroy(); eds.clear(); if (palette) palette.remove();

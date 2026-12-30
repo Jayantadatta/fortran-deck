@@ -1,4 +1,4 @@
-/* Code Room: a VS Code-style workspace in the machine-room palette. Chrome stays quiet; orange is only for Run and focus marks. */
+/* Playground: a VS Code-style workspace in the machine-room palette. Chrome stays quiet; orange is only for Run and focus marks. */
 .room-app {
   --title: 48px; --status: 26px;
   position: fixed; inset: 0; display: grid; background: var(--bg); color: var(--ink); overflow: hidden;
@@ -218,3 +218,27 @@
   .t-line.in, .rm-pal, .rm-palbox { animation: none; }
   .rm-side { transition: none !important; }
 }
+
+/* five sidebar tabs: icons, with the label only on the open one */
+.rm-stabs button { flex: 0 0 auto; padding: 0 10px; }
+.rm-stabs button[aria-selected='true'] { flex: 1 1 auto; }
+.rm-stabs button[aria-selected='false'] .lbl { display: none; }
+
+/* saved versions */
+.rm-saves { list-style: none; margin: 0; padding: 0 8px; display: grid; gap: 6px; }
+.rm-saves li { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.rm-saves .sv-h { display: flex; gap: 8px; align-items: baseline; min-width: 0; grid-column: 1 / -1; }
+.rm-saves .sv-h b { font-weight: 500; font-size: 13.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-saves time, .rm-saves .sv-f { font: 400 12px var(--font-mono); color: var(--ink-3); white-space: nowrap; }
+.rm-saves .sv-a { display: flex; gap: 4px; justify-self: end; }
+
+/* cheat sheet in the sidebar */
+.rm-sheet { padding: 8px 14px 16px; font-size: 13.5px; }
+.rm-sheet h2 { font-size: 16px; }
+.rm-sheet pre { font-size: 12px; }
+.rm-sheet table { display: block; overflow-x: auto; font-size: 12.5px; }
+
+/* graph tab */
+.rm-graph { padding: 8px 12px; }
+.rm-graph > p { margin: 8px; font-size: 13px; }
+@media (pointer: coarse) { .rm-stabs button { min-width: 44px; } .rm-saves .sv-a .btn { min-height: 38px; } }
