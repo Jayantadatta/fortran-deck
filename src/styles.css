@@ -634,6 +634,6 @@ dialog textarea:focus-visible { outline: 2px solid var(--focus); outline-offset:
 /* iPhone and iPad keep their own selection in the editor; its tint follows the caret colour, which the editor
    sets to transparent (that is what made the selection look dark). Give it the same blue as desktop. */
 @supports (-webkit-touch-callout: none) {
-  .ed .cm-editor .cm-content, .ed .cm-editor .cm-line { caret-color: #7aa7e6 !important; }
-  .ed .cm-editor .cm-line::selection, .ed .cm-editor .cm-line ::selection { background-color: rgba(96, 144, 214, 0.42) !important; }
+  .ed .cm-editor .cm-content, .ed .cm-editor .cm-line, .rm-ed .cm-editor .cm-content, .rm-ed .cm-editor .cm-line { caret-color: #7aa7e6 !important; }
+  .ed .cm-editor .cm-line::selection, .ed .cm-editor .cm-line ::selection, .rm-ed .cm-editor .cm-line::selection, .rm-ed .cm-editor .cm-line ::selection { background-color: rgba(96, 144, 214, 0.42) !important; }
 }

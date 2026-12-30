@@ -68,8 +68,12 @@ const newProject = (name, files, stdin = '') => {
 function load() {
   let s = store.get('room', null);
   if (!(s && s.projects && s.projects[s.current])) {
-    const p = newProject('My first project', STARTER);
+    const p = newProject('My first project', { 'main.f90': '' });
     s = { projects: { [p.id]: p }, current: p.id, side: 260, panel: 0.36, sideOpen: true, panelOpen: true };
+  }
+  // the old sample project, never edited, becomes a blank page
+  for (const p of Object.values(s.projects)) if (p.order.length === 3 && Object.keys(STARTER).every(n => p.files[n] === STARTER[n] || (n === 'main.f90' && p.files[n] === STARTER[n].replace('! Welcome to the Playground.', '! Welcome to the Code Room.')))) {
+    p.files = { 'main.f90': '' }; p.order = ['main.f90']; p.open = ['main.f90']; p.active = 'main.f90';
   }
   // projects made before the rename still greet with the old name
   for (const p of Object.values(s.projects)) for (const n of p.order) if (typeof p.files[n] === 'string' && p.files[n].startsWith('! Welcome to the Code Room.')) p.files[n] = p.files[n].replace('! Welcome to the Code Room.', '! Welcome to the Playground.');
@@ -391,7 +395,7 @@ export function mountRoom(app) {
   async function newProj() {
     const n = await ask({ title: 'New project', text: 'A project is one program with its own files.', input: 'Untitled', ok: 'Create' });
     if (!n) return;
-    const p = newProject(n, { 'main.f90': `program ${n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'p$1') || 'main'}\n    implicit none\n\n    print *, 'Hello from Fortran'\nend program\n` });
+    const p = newProject(n, { 'main.f90': '' });
     S.projects[p.id] = p; sideTab = 'files'; openProject(p.id);
   }
   function openExample(id) {
@@ -506,7 +510,7 @@ export function mountRoom(app) {
   async function doRun() {
     if (busy) return;
     const c = combine(P);
-    if (!c.text.trim()) return toast('There is no .f90 file to run');
+    if (!c.text.trim()) return toast('Write some Fortran first, then press Run');
     if (c.progs.length > 1) {
       setPanel('term');
       term(`<div class="t-line t-err">${esc(c.progs.join(' and '))} each have a program block. A project can have only one.</div><div class="t-line t-dim">Move one of them to a new project, or turn it into a module.</div>`);
@@ -626,12 +630,14 @@ export function mountRoom(app) {
     if (!vv) return;
     if (innerWidth !== wide) { wide = innerWidth; tall = 0; }          // rotation: measure again
     tall = Math.max(tall, vv.height, document.activeElement && document.activeElement.closest && document.activeElement.closest('.cm-editor, textarea, input') ? 0 : innerHeight);
-    const kb = small.matches && vv.height < tall - 120;
-    R.classList.toggle('kb', kb);
+    const up = small.matches && vv.height < tall - 120, a = document.activeElement;
+    const inPanel = !!(a && a.closest && a.closest('.rm-panel'));
+    R.classList.toggle('kb', up && !inPanel);    // typing code: the editor gets the screen
+    R.classList.toggle('kbp', up && inPanel);    // typing input: the Input box gets the screen
     R.style.height = small.matches ? vv.height + 'px' : '';
     R.style.transform = small.matches && vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
   };
-  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); R.addEventListener('focusin', () => setTimeout(fit, 50)); R.addEventListener('focusout', () => setTimeout(fit, 50)); }
 
   // ---------------- events
   R.addEventListener('pointerdown', e => { const m = $('#sf-dlmenu'); if (m && !m.hidden && !e.target.closest('.rm-dl')) { m.hidden = true; $('#sf-down').setAttribute('aria-expanded', 'false'); } });

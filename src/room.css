@@ -197,6 +197,9 @@
   .room-app.kb { grid-template-rows: var(--title) minmax(0, 1fr) 0 0 0; }
   .room-app.kb .rm-panel, .room-app.kb .rm-sizer.h, .room-app.kb .rm-status { visibility: hidden; }
   .room-app.kb .rm-keybar { display: flex; }
+  /* typing keyboard input: the Input box gets the visible area instead */
+  .room-app.kbp { grid-template-rows: var(--title) 0 0 minmax(0, 1fr) 0; }
+  .room-app.kbp .rm-main, .room-app.kbp .rm-sizer.h, .room-app.kbp .rm-status { visibility: hidden; }
 }
 @media (pointer: coarse) {
   .rm-input textarea, .rm-palin input { font-size: 16px; }   /* 16px stops iOS zooming into the field */
